@@ -9,7 +9,7 @@ import { EmptyDiary } from "@/components/EmptyDiary";
 import { isAdmin } from "@/lib/auth";
 import { Reveal, Stagger, StaggerItem, Magnetic } from "@/components/Motion";
 import {
-  getDashboardStats, getRecentlyLogged, getTopRated, getWatchlist, getInProgress,
+  getDashboardStats, getRecentlyLogged, getTopRated, getInProgress,
   getGenreBreakdown, getVenues, getQuotes, getMonthlyActivity, getTopPeople, isEmpty,
 } from "@/lib/queries";
 import { formatDate, pluralize } from "@/lib/format";
@@ -24,7 +24,6 @@ export default async function DiaryPage() {
   const [latest, ...rest] = recent;
   const topRated = getTopRated(8);
   const watching = getInProgress(6);
-  const watchlist = getWatchlist(8);
   const genres = getGenreBreakdown().filter((g) => g.count > 0);
   const venues = getVenues();
   const quotes = getQuotes(2);
@@ -80,7 +79,7 @@ export default async function DiaryPage() {
         <Stagger className="grid grid-cols-2 border-t border-line sm:grid-cols-3 lg:grid-cols-6">
           {[
             { v: stats.total, k: "Entries", n: `${stats.movies} films, ${stats.tvShows} shows`, href: "/library" },
-            { v: stats.watched, k: "Watched", n: `${stats.toWatch} still to watch`, href: "/library?status=Watched" },
+            { v: stats.watched, k: "Watched", n: `${stats.toWatch} on the watchlist`, href: "/library?status=Watched" },
             { v: stats.thisYear, k: `Logged in ${stats.currentYear}`, n: `${stats.thisMonth} this month`, href: `/library?logYear=${stats.currentYear}` },
             { v: stats.averageRating !== null ? stats.averageRating.toFixed(2) : "0", k: "Average rating", n: `across ${stats.ratedCount} rated` },
             { v: stats.cinemaVisits, k: "Cinema visits", n: `${stats.venuesIdentified} venues placed`, href: "/cinemas" },
@@ -247,12 +246,6 @@ export default async function DiaryPage() {
               </Reveal>
             ))}
           </div>
-        </Section>
-      )}
-
-      {watchlist.length > 0 && (
-        <Section title="To watch" action={{ href: "/library?status=To+Watch", label: "The list" }}>
-          <MovieShelf movies={watchlist} emptyNote="Nothing on the list." />
         </Section>
       )}
     </>
