@@ -1,3 +1,4 @@
+import { Children } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
 import { EmptyDiary } from "@/components/EmptyDiary";
@@ -9,18 +10,16 @@ export const metadata = { title: "People" };
 export default function PeoplePage() {
   if (isEmpty()) return <EmptyDiary />;
 
-  const people = getPeople();
+  // Credits count only films marked Watched; anyone with none is left out.
+  const people = getPeople({ watchedOnly: true }).filter((p) => p.actedIn + p.directed > 0);
+  const byName = (a: PersonSummary, b: PersonSummary) => a.name.localeCompare(b.name);
   const directors = people.filter((p) => p.directed > 0);
   const withPhoto = people.filter((p) => p.photoPath).length;
-  const recurringActors = people.filter((p) => p.directed === 0 && p.actedIn > 1);
-  const singles = people
-    .filter((p) => p.directed === 0 && p.actedIn === 1)
-    .sort((a, b) => a.name.localeCompare(b.name));
-  // The Casts database holds a few people with no film linked to them. They are
-  // real rows in the export, so they are shown rather than quietly dropped.
-  const uncredited = people
-    .filter((p) => p.directed === 0 && p.actedIn === 0)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const topDirectors = directors.filter((p) => p.directed >= 2);
+  const otherDirectors = directors.filter((p) => p.directed < 2).sort(byName);
+  const actors = people.filter((p) => p.directed === 0);
+  const topActors = actors.filter((p) => p.actedIn >= 3);
+  const otherActors = actors.filter((p) => p.actedIn < 3).sort(byName);
 
   return (
     <>
@@ -29,7 +28,7 @@ export default function PeoplePage() {
           People
         </h1>
         <p className="mt-5 max-w-2xl text-[14px] leading-relaxed text-dim">
-          Everyone credited across the diary. Headshots are matched to people by name from your
+          Everyone credited on a film you've watched. Headshots are matched to people by name from your
           assets folder, anyone without one is drawn with their initials rather than a stand-in face.
         </p>
       </header>
@@ -37,34 +36,27 @@ export default function PeoplePage() {
       <dl className="mt-9 grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
         <Stat label="Credited" value={people.length} />
         <Stat label="Directors" value={directors.length} />
-        <Stat label="Seen more than once" value={recurringActors.length} />
+        <Stat label="Actors in 3+ films" value={topActors.length} />
         <Stat label="With a headshot" value={withPhoto} />
       </dl>
 
       {directors.length > 0 && (
-        <Group title="Directors" label={pluralize(directors.length, "director")}>
-          {directors.map((p) => <PersonTile key={p.slug} person={p} />)}
-        </Group>
-      )}
-
-      {recurringActors.length > 0 && (
-        <Group title="Recurring faces" label="In more than one entry">
-          {recurringActors.map((p) => <PersonTile key={p.slug} person={p} />)}
-        </Group>
-      )}
-
-      {singles.length > 0 && (
-        <Group title="Everyone else" label={`${singles.length} with a single credit`}>
-          {singles.map((p) => <PersonTile key={p.slug} person={p} />)}
-        </Group>
-      )}
-
-      {uncredited.length > 0 && (
         <Group
-          title="No film attached"
-          label={`${uncredited.length} in the Casts database`}
+          title="Directors"
+          label={`${pluralize(directors.length, "director")}, ${topDirectors.length} with 2+ films`}
+          more={otherDirectors}
         >
-          {uncredited.map((p) => <PersonTile key={p.slug} person={p} />)}
+          {topDirectors.map((p) => <PersonTile key={p.slug} person={p} />)}
+        </Group>
+      )}
+
+      {actors.length > 0 && (
+        <Group
+          title="Actors"
+          label={`${pluralize(actors.length, "actor")}, ${topActors.length} with 3+ films`}
+          more={otherActors}
+        >
+          {topActors.map((p) => <PersonTile key={p.slug} person={p} />)}
         </Group>
       )}
     </>
@@ -94,16 +86,46 @@ function PersonTile({ person }: { person: PersonSummary }) {
   );
 }
 
-function Group({ title, label, children }: { title: string; label: string; children: React.ReactNode }) {
+const GRID = "grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8";
+
+function Group({
+  title,
+  label,
+  more = [],
+  children,
+}: {
+  title: string;
+  label: string;
+  /** People hidden behind "Show more". */
+  more?: PersonSummary[];
+  children: React.ReactNode;
+}) {
+  const hasTop = Children.count(children) > 0;
   return (
-    <section className="mt-14">
-      <div className="mb-6 border-b border-line pb-3">
-        <h2 className="display text-[26px]">{title}</h2>
-      </div>
-      <ul className="grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
-        {children}
-      </ul>
-    </section>
+    <details open className="group mt-14">
+      <summary className="mb-6 flex cursor-pointer list-none items-baseline gap-3 border-b border-line pb-3 [&::-webkit-details-marker]:hidden">
+        <h2 className="display text-[26px] transition-colors group-hover:text-accent">{title}</h2>
+        <span className="data text-[11px] text-faint">{label}</span>
+        <span
+          aria-hidden
+          className="ml-auto self-center text-[12px] text-faint transition-transform duration-200 group-open:rotate-90"
+        >
+          ▶
+        </span>
+      </summary>
+      {hasTop && <ul className={GRID}>{children}</ul>}
+      {more.length > 0 && (
+        <details className={`group/more ${hasTop ? "mt-8" : ""}`}>
+          <summary className="data inline-flex cursor-pointer list-none items-center gap-2 border border-line px-3 py-1.5 text-[11px] text-dim transition-colors hover:text-accent [&::-webkit-details-marker]:hidden">
+            <span className="group-open/more:hidden">Show {more.length} more</span>
+            <span className="hidden group-open/more:inline">Show less</span>
+          </summary>
+          <ul className={`${GRID} mt-8`}>
+            {more.map((p) => <PersonTile key={p.slug} person={p} />)}
+          </ul>
+        </details>
+      )}
+    </details>
   );
 }
 

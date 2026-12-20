@@ -36,6 +36,7 @@ drizzle.config.ts
 #   data/diary.db            the diary itself
 #   public/posters/*         artwork
 #   public/people/*          headshots
+#   public/games/*           game cover art
 #   public/shots/*           photographs taken at the cinema
 #
 # They reach the image from this machine and nowhere else, because they are

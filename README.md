@@ -40,6 +40,19 @@ your-folder/
 npm run seed -- --export ../d --assets ../src
 ```
 
+## Games
+
+A second shelf at `/games` for video games played: status, hours, rating and
+series. It is seeded from `../d/Video Games/video-games.json`, a snapshot of
+the diary's Video Games database, by `npm run import` (additive, like films).
+
+Covers live in `../src/Game Covers/<slug>.<ext>`. Drop your own there, or
+fetch the box art from each game's Wikipedia article:
+
+```bash
+npm run covers:games && npm run import
+```
+
 ## Editing
 
 Every field on an entry is editable in place from its page: title, release year,

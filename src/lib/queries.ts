@@ -27,6 +27,9 @@ export interface MovieCard {
   visitedAt: string | null;
 }
 
+/** Watchlist entries are planned, not logged: the diary and library leave them out. */
+const notOnWatchlist = sql`coalesce(${s.movies.status}, '') <> 'To Watch'`;
+
 const cardColumns = {
   id: s.movies.id,
   title: s.movies.title,
@@ -90,24 +93,25 @@ export function getDashboardStats(): DashboardStats {
   const one = <T>(rows: T[]): T | null => rows[0] ?? null;
   const count = (where?: ReturnType<typeof eq>) => {
     const q = db.select({ n: sql<number>`count(*)` }).from(s.movies);
-    return (where ? q.where(where) : q).get()?.n ?? 0;
+    return (where ? q.where(and(notOnWatchlist, where)) : q.where(notOnWatchlist)).get()?.n ?? 0;
   };
 
   const thisYear = db
     .select({ n: sql<number>`count(*)` })
     .from(s.movies)
-    .where(sql`substr(${s.movies.createdTime}, 1, 4) = ${String(year)}`)
+    .where(and(notOnWatchlist, sql`substr(${s.movies.createdTime}, 1, 4) = ${String(year)}`))
     .get()?.n ?? 0;
 
   const thisMonth = db
     .select({ n: sql<number>`count(*)` })
     .from(s.movies)
-    .where(sql`substr(${s.movies.createdTime}, 1, 7) = ${monthPrefix}`)
+    .where(and(notOnWatchlist, sql`substr(${s.movies.createdTime}, 1, 7) = ${monthPrefix}`))
     .get()?.n ?? 0;
 
   const ratingAgg = db
     .select({ avg: sql<number>`avg(${s.movies.ratingValue})`, n: sql<number>`count(${s.movies.ratingValue})` })
     .from(s.movies)
+    .where(notOnWatchlist)
     .get();
 
   const topVenue = one(
@@ -132,13 +136,14 @@ export function getDashboardStats(): DashboardStats {
       last: sql<string | null>`max(${s.movies.createdTime})`,
     })
     .from(s.movies)
+    .where(notOnWatchlist)
     .get();
 
   return {
     total: count(),
     watched: count(eq(s.movies.status, "Watched")),
     watching: count(eq(s.movies.status, "Watching")),
-    toWatch: count(eq(s.movies.status, "To Watch")),
+    toWatch: db.select({ n: sql<number>`count(*)` }).from(s.movies).where(eq(s.movies.status, "To Watch")).get()?.n ?? 0,
     movies: count(eq(s.movies.format, "Movie")),
     tvShows: count(eq(s.movies.format, "TV Show")),
     thisYear,
@@ -165,7 +170,7 @@ export function getDashboardStats(): DashboardStats {
 
 export function getRecentlyLogged(limit = 12): MovieCard[] {
   return cardQuery()
-    .where(isNotNull(s.movies.createdTime))
+    .where(and(notOnWatchlist, isNotNull(s.movies.createdTime)))
     .orderBy(desc(s.movies.createdTime))
     .limit(limit)
     .all() as MovieCard[];
@@ -173,17 +178,21 @@ export function getRecentlyLogged(limit = 12): MovieCard[] {
 
 export function getTopRated(limit = 8): MovieCard[] {
   return cardQuery()
-    .where(isNotNull(s.movies.ratingValue))
+    .where(and(notOnWatchlist, isNotNull(s.movies.ratingValue)))
     .orderBy(desc(s.movies.ratingValue), desc(s.movies.createdTime))
     .limit(limit)
     .all() as MovieCard[];
 }
 
-export function getWatchlist(limit = 8): MovieCard[] {
+/** Everything still to watch, series kept together and in release order. */
+export function getWatchlist(): MovieCard[] {
   return cardQuery()
     .where(eq(s.movies.status, "To Watch"))
-    .orderBy(desc(s.movies.createdTime))
-    .limit(limit)
+    .orderBy(
+      asc(sql`lower(coalesce(${s.movies.seriesName}, ${s.movies.title}))`),
+      asc(sql`${s.movies.year} IS NULL`),
+      asc(s.movies.year),
+    )
     .all() as MovieCard[];
 }
 
@@ -200,10 +209,11 @@ export function getGenreBreakdown(): { name: string; slug: string; count: number
     .select({
       name: s.genres.name,
       slug: s.genres.slug,
-      count: sql<number>`count(${s.movieGenres.movieId})`.as("count"),
+      count: sql<number>`count(${s.movies.id})`.as("count"),
     })
     .from(s.genres)
     .leftJoin(s.movieGenres, eq(s.movieGenres.genreId, s.genres.id))
+    .leftJoin(s.movies, and(eq(s.movies.id, s.movieGenres.movieId), notOnWatchlist))
     .groupBy(s.genres.id)
     .orderBy(desc(sql`count`), asc(s.genres.name))
     .all();
@@ -217,7 +227,7 @@ export function getYearlyActivity(): { year: string; count: number }[] {
       count: sql<number>`count(*)`.as("count"),
     })
     .from(s.movies)
-    .where(isNotNull(s.movies.createdTime))
+    .where(and(notOnWatchlist, isNotNull(s.movies.createdTime)))
     // Group by the expression, not by an alias: `movies` has its own `year`
     // column (the release year), which an alias of that name would resolve to.
     .groupBy(sql`substr(${s.movies.createdTime}, 1, 4)`)
@@ -237,7 +247,7 @@ export function getMonthlyActivity(): { key: string; label: string; year: string
       count: sql<number>`count(*)`.as("count"),
     })
     .from(s.movies)
-    .where(isNotNull(s.movies.createdTime))
+    .where(and(notOnWatchlist, isNotNull(s.movies.createdTime)))
     .groupBy(sql`substr(${s.movies.createdTime}, 1, 7)`)
     .orderBy(asc(sql`substr(${s.movies.createdTime}, 1, 7)`))
     .all();
@@ -329,6 +339,8 @@ export function getLibrary(f: LibraryFilters): {
     );
   }
   if (f.status) where.push(eq(s.movies.status, f.status));
+  // The watchlist only shows when it is asked for by name.
+  else where.push(notOnWatchlist as never);
   if (f.format) where.push(eq(s.movies.format, f.format));
   if (f.genre) {
     where.push(
@@ -623,8 +635,16 @@ export interface PersonSummary {
  * A person can hold both roles, so the two tables are unioned on name slug and
  * the credit counts summed per role. Done as a single aggregate rather than a
  * query per person — the naive version issued 160 round-trips for 80 people.
+ *
+ * With `watchedOnly`, credits count only films whose status is 'Watched'.
  */
-export function getPeople(): PersonSummary[] {
+export function getPeople({ watchedOnly = false }: { watchedOnly?: boolean } = {}): PersonSummary[] {
+  const watchedJoin = watchedOnly
+    ? sql`JOIN movies m ON m.id = ma.movie_id AND m.status = 'Watched'`
+    : sql``;
+  const watchedJoinD = watchedOnly
+    ? sql`JOIN movies m ON m.id = md.movie_id AND m.status = 'Watched'`
+    : sql``;
   const rows = db.all<{
     slug: string;
     name: string;
@@ -645,9 +665,11 @@ export function getPeople(): PersonSummary[] {
       MAX(b.photo_match)                            AS photoMatch,
       (SELECT count(*) FROM movie_actors ma
          JOIN actors a ON a.id = ma.actor_id
+         ${watchedJoin}
         WHERE a.slug = b.slug)                      AS actedIn,
       (SELECT count(*) FROM movie_directors md
          JOIN directors d ON d.id = md.director_id
+         ${watchedJoinD}
         WHERE d.slug = b.slug)                      AS directed
     FROM base b
     GROUP BY b.slug
@@ -871,4 +893,31 @@ export function isEmpty(): boolean {
   } catch {
     return true;
   }
+}
+
+/* ------------------------------------------------------------------- games */
+export type Game = typeof s.games.$inferSelect;
+
+/** Every game, most-played first. */
+export function getGames(): Game[] {
+  return db
+    .select()
+    .from(s.games)
+    .orderBy(sql`coalesce(${s.games.hours}, -1) DESC`, asc(s.games.title))
+    .all();
+}
+
+/** One game, with the other games in its series. */
+export function getGameBySlug(slug: string): { game: Game; series: Game[] } | null {
+  const game = db.select().from(s.games).where(eq(s.games.slug, slug)).get();
+  if (!game) return null;
+  const series = game.series
+    ? db
+        .select()
+        .from(s.games)
+        .where(and(eq(s.games.series, game.series), sql`${s.games.id} <> ${game.id}`))
+        .orderBy(asc(s.games.year), asc(s.games.title))
+        .all()
+    : [];
+  return { game, series };
 }

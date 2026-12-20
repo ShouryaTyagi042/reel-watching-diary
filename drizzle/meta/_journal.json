@@ -64,6 +64,13 @@
       "when": 1789236069323,
       "tag": "0008_rating_out_of_ten",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1789236069324,
+      "tag": "0009_games",
+      "breakpoints": true
     }
   ]
 }

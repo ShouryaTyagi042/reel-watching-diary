@@ -5,8 +5,10 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
+  BookmarkSimple,
   DotsThree,
   FilmSlate,
+  GameController,
   MapPin,
   Plus,
   Quotes,
@@ -22,10 +24,12 @@ import { ThemeToggle } from "./ThemeToggle";
 const LINKS = [
   { href: "/", label: "Diary" },
   { href: "/library", label: "Library" },
+  { href: "/watchlist", label: "Watchlist" },
   { href: "/cinemas", label: "Cinemas" },
   { href: "/genres", label: "Genres" },
   { href: "/people", label: "People" },
   { href: "/quotes", label: "Lines" },
+  { href: "/games", label: "Games" },
 ];
 
 /*
@@ -47,7 +51,9 @@ const TABS = [
 
 const SHEET_LINKS = [
   { href: "/", label: "Diary", icon: FilmSlate },
+  { href: "/watchlist", label: "Watchlist", icon: BookmarkSimple },
   { href: "/cinemas", label: "Cinemas", icon: MapPin },
+  { href: "/games", label: "Games", icon: GameController },
 ];
 
 export function Nav({ admin }: { admin: boolean }) {

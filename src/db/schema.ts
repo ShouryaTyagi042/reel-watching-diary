@@ -335,3 +335,46 @@ export const movieShotsRelations = relations(movieShots, ({ one }) => ({
   movie: one(movies, { fields: [movieShots.movieId], references: [movies.id] }),
   venue: one(venues, { fields: [movieShots.venueId], references: [venues.id] }),
 }));
+
+/* ------------------------------------------------------------------- games */
+/**
+ * Video games played. Seeded from the Video Games database of the user's
+ * diary (snapshot at `../d/Video Games/video-games.json`), and like everything
+ * else here the database is the source of truth once a row exists.
+ */
+export const games = sqliteTable(
+  "games",
+  {
+    /** Source page id, or `app_…` for a game created in the app. */
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    slug: text("slug").notNull(),
+    /** Release year. */
+    year: integer("year"),
+    /** "To Play" | "Playing" | "Completed", or NULL when not recorded. */
+    status: text("status"),
+    /** Franchise, e.g. "God of War". */
+    series: text("series"),
+    /** Rating as written, e.g. "★★★★✰". */
+    ratingRaw: text("rating_raw"),
+    /** Score out of 10 (stars doubled), NULL when unrated. */
+    ratingValue: real("rating_value"),
+    /** Hours played. */
+    hours: real("hours"),
+    /** Date finished (YYYY-MM-DD). */
+    finishedOn: text("finished_on"),
+    summary: text("summary"),
+    /** When the entry was added to the diary. */
+    createdTime: text("created_time"),
+    /** Web path under /public for the cover art. */
+    coverPath: text("cover_path"),
+    /** Original filename of the cover, for traceability. */
+    coverSource: text("cover_source"),
+    /** Where the row was seeded from, if it was. */
+    sourceUrl: text("source_url"),
+  },
+  (t) => [
+    uniqueIndex("games_slug_idx").on(t.slug),
+    index("games_status_idx").on(t.status),
+  ],
+);
