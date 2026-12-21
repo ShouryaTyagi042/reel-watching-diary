@@ -1,16 +1,14 @@
 import Link from "next/link";
-import { GameCover } from "@/components/GameCover";
-import { Stars } from "@/components/Stars";
-import { getGames, type Game } from "@/lib/queries";
+import { GameGrid } from "@/components/GameGrid";
+import { getCompanies, getGames, type Game } from "@/lib/queries";
 import { pluralize } from "@/lib/format";
 
 export const metadata = { title: "Games" };
 
-const hoursText = (h: number | null) =>
-  h === null ? "hours not logged" : `${Number.isInteger(h) ? h : h.toFixed(1)} h`;
-
 export default function GamesPage() {
   const games = getGames();
+  const developers = getCompanies("developer");
+  const publishers = getCompanies("publisher");
 
   const playing = games.filter((g) => g.status === "Playing");
   const completed = games.filter((g) => g.status === "Completed");
@@ -49,6 +47,9 @@ export default function GamesPage() {
           <Shelf title="Completed" games={completed} />
           <Shelf title="To play" games={toPlay} />
           <Shelf title="Played" note="No status recorded" games={other} />
+
+          <Companies title="Developers" companies={developers} />
+          <Companies title="Publishers" companies={publishers} />
         </>
       )}
     </>
@@ -65,20 +66,28 @@ function Shelf({ title, note, games }: { title: string; note?: string; games: Ga
           {note ? `${note}, ` : ""}{pluralize(games.length, "game")}
         </span>
       </div>
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-        {games.map((g) => (
-          <li key={g.id}>
-            <Link href={`/games/${g.slug}`} className="group block">
-              <GameCover title={g.title} path={g.coverPath} className="transition-opacity group-hover:opacity-90" />
-              <span className="mt-3 block text-[13px] leading-snug text-text transition-colors group-hover:text-accent">
-                {g.title}
-              </span>
-              <span className="mt-1.5 flex items-center justify-between gap-2">
-                <span className="data text-[10px] text-faint">
-                  {[g.year, hoursText(g.hours)].filter(Boolean).join(" · ")}
-                </span>
-                <Stars value={g.ratingValue} raw={g.ratingRaw} />
-              </span>
+      <GameGrid games={games} />
+    </section>
+  );
+}
+
+function Companies({ title, companies }: { title: string; companies: { name: string; slug: string; games: number }[] }) {
+  if (companies.length === 0) return null;
+  return (
+    <section className="mt-14">
+      <div className="mb-6 flex items-baseline gap-3 border-b border-line pb-3">
+        <h2 className="display text-[26px]">{title}</h2>
+        <span className="data text-[11px] text-faint">{companies.length}</span>
+      </div>
+      <ul className="flex flex-wrap gap-2">
+        {companies.map((c) => (
+          <li key={c.slug}>
+            <Link
+              href={`/games/companies/${c.slug}`}
+              className="inline-flex items-baseline gap-2 border border-line px-3 py-1.5 text-[13px] text-dim transition-colors hover:border-accent hover:text-accent"
+            >
+              {c.name}
+              <span className="data text-[10px] text-faint">{c.games}</span>
             </Link>
           </li>
         ))}

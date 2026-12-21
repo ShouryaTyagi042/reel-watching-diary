@@ -5,11 +5,13 @@
  *
  * Additive, like the film import: a game already in the database is left as it
  * is. The only thing filled in on an existing row is a missing cover, when one
- * has since appeared in `../src/Game Covers/` (named by the title's slug).
+ * has since appeared in `../src/Game Covers/` (named by the title's slug), and
+ * developers or publishers for a game that has none linked in that role yet.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { openDb } from "../src/db/connect";
 import * as s from "../src/db/schema";
 import { parseRating, slugify } from "../src/lib/import-format";
@@ -25,6 +27,8 @@ interface SeedGame {
   series: string | null; rating: string | null; hours: number | null;
   finishedOn: string | null; summary?: string | null; createdTime: string | null;
   notionUrl?: string | null;
+  developers?: string[];
+  publishers?: string[];
 }
 
 if (!fs.existsSync(SEED)) {
@@ -41,8 +45,18 @@ function coverFor(slug: string) {
 
 const { sqlite, db } = openDb();
 const { games } = JSON.parse(fs.readFileSync(SEED, "utf8")) as { games: SeedGame[] };
-let added = 0, covered = 0;
+let added = 0, covered = 0, linked = 0;
 const noCover: string[] = [];
+
+/** The company with this name, created if it is new. Matched by slug. */
+function companyId(tx: Pick<typeof db, "select" | "insert">, name: string): string {
+  const slug = slugify(name);
+  const found = tx.select().from(s.companies).where(eq(s.companies.slug, slug)).get();
+  if (found) return found.id;
+  const id = crypto.createHash("sha1").update(`company:${slug}`).digest("hex").slice(0, 32);
+  tx.insert(s.companies).values({ id, name, slug }).run();
+  return id;
+}
 
 db.transaction((tx) => {
   for (const g of games) {
@@ -75,9 +89,21 @@ db.transaction((tx) => {
       covered++;
     }
     if (!cover && !existing?.coverPath) noCover.push(g.title);
+
+    for (const role of ["developer", "publisher"] as const) {
+      const names = role === "developer" ? g.developers : g.publishers;
+      const linkedAlready = tx.select().from(s.gameCompanies)
+        .where(and(eq(s.gameCompanies.gameId, g.id), eq(s.gameCompanies.role, role))).get();
+      if (linkedAlready || !names?.length) continue;
+      for (const name of names) {
+        tx.insert(s.gameCompanies).values({ gameId: g.id, companyId: companyId(tx, name), role })
+          .onConflictDoNothing().run();
+      }
+      linked++;
+    }
   }
 });
 sqlite.close();
 
-console.log(`\nGames: ${added} added, ${covered} covers attached, ${games.length} in the seed.`);
+console.log(`\nGames: ${added} added, ${covered} covers attached, ${linked} developer/publisher lists linked, ${games.length} in the seed.`);
 if (noCover.length) console.log(`  ! no cover yet for: ${noCover.join(", ")}`);

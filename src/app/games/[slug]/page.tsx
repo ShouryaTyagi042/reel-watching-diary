@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { GameCover } from "@/components/GameCover";
 import { Stars } from "@/components/Stars";
-import { getGameBySlug } from "@/lib/queries";
+import { getGameBySlug, type CompanyRef } from "@/lib/queries";
 import { formatDate, ratingText } from "@/lib/format";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
@@ -14,7 +15,7 @@ export default async function GamePage({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const data = getGameBySlug(slug);
   if (!data) notFound();
-  const { game, series } = data;
+  const { game, series, developers, publishers } = data;
 
   return (
     <article className="pb-10">
@@ -43,6 +44,12 @@ export default async function GamePage({ params }: { params: Promise<{ slug: str
 
           <dl className="mt-8 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Released">{game.year ?? <Missing />}</Field>
+            <Field label={developers.length > 1 ? "Developers" : "Developer"}>
+              <CompanyLinks companies={developers} />
+            </Field>
+            <Field label={publishers.length > 1 ? "Publishers" : "Publisher"}>
+              <CompanyLinks companies={publishers} />
+            </Field>
             <Field label="Status">{game.status ?? <Missing />}</Field>
             <Field label="Hours played">
               {game.hours !== null ? `${game.hours} h` : <Missing />}
@@ -93,6 +100,18 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       <dd className="mt-1.5 text-[14px] text-text">{children}</dd>
     </div>
   );
+}
+
+function CompanyLinks({ companies }: { companies: CompanyRef[] }) {
+  if (companies.length === 0) return <Missing />;
+  return companies.map((c, i) => (
+    <Fragment key={c.slug}>
+      {i > 0 && ", "}
+      <Link href={`/games/companies/${c.slug}`} className="underline decoration-line-strong underline-offset-4 hover:text-accent">
+        {c.name}
+      </Link>
+    </Fragment>
+  ));
 }
 
 function Missing() {

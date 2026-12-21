@@ -53,6 +53,13 @@ fetch the box art from each game's Wikipedia article:
 npm run covers:games && npm run import
 ```
 
+Each game's developer and publisher come from its Wikipedia infobox, and every company has
+a page at `/games/companies/<slug>` listing their games. For new games:
+
+```bash
+npm run companies:games && npm run import
+```
+
 ## Editing
 
 Every field on an entry is editable in place from its page: title, release year,

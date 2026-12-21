@@ -378,3 +378,31 @@ export const games = sqliteTable(
     index("games_status_idx").on(t.status),
   ],
 );
+
+/** Game studios and publishers, e.g. "Naughty Dog", "Rockstar Games". */
+export const companies = sqliteTable(
+  "companies",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+  },
+  (t) => [uniqueIndex("companies_slug_idx").on(t.slug)],
+);
+
+/**
+ * Who made or released a game. `role` is "developer" or "publisher"; a company
+ * can hold both on one game (Rockstar Games on Red Dead Redemption 2).
+ */
+export const gameCompanies = sqliteTable(
+  "game_companies",
+  {
+    gameId: text("game_id").notNull().references(() => games.id, { onDelete: "cascade" }),
+    companyId: text("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+    role: text("role").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.gameId, t.companyId, t.role] }),
+    index("game_companies_company_idx").on(t.companyId),
+  ],
+);

@@ -907,8 +907,61 @@ export function getGames(): Game[] {
     .all();
 }
 
-/** One game, with the other games in its series. */
-export function getGameBySlug(slug: string): { game: Game; series: Game[] } | null {
+export type CompanyRole = "developer" | "publisher";
+export interface CompanyRef { name: string; slug: string }
+
+function companiesOfGame(gameId: string, role: CompanyRole): CompanyRef[] {
+  return db
+    .select({ name: s.companies.name, slug: s.companies.slug })
+    .from(s.gameCompanies)
+    .innerJoin(s.companies, eq(s.companies.id, s.gameCompanies.companyId))
+    .where(and(eq(s.gameCompanies.gameId, gameId), eq(s.gameCompanies.role, role)))
+    .orderBy(asc(s.companies.name))
+    .all();
+}
+
+/** Companies in one role, with how many of their games are in the diary, most first. */
+export function getCompanies(role: CompanyRole): (CompanyRef & { games: number })[] {
+  return db
+    .select({
+      name: s.companies.name,
+      slug: s.companies.slug,
+      games: sql<number>`count(DISTINCT ${s.gameCompanies.gameId})`,
+    })
+    .from(s.companies)
+    .innerJoin(s.gameCompanies, eq(s.gameCompanies.companyId, s.companies.id))
+    .where(eq(s.gameCompanies.role, role))
+    .groupBy(s.companies.id)
+    .orderBy(sql`count(DISTINCT ${s.gameCompanies.gameId}) DESC`, asc(s.companies.name))
+    .all();
+}
+
+/** A company and its games in the diary, split by role, newest first. */
+export function getCompanyBySlug(
+  slug: string,
+): { company: CompanyRef; developed: Game[]; published: Game[] } | null {
+  const company = db.select().from(s.companies).where(eq(s.companies.slug, slug)).get();
+  if (!company) return null;
+  const gamesAs = (role: CompanyRole) =>
+    db
+      .select({ game: s.games })
+      .from(s.gameCompanies)
+      .innerJoin(s.games, eq(s.games.id, s.gameCompanies.gameId))
+      .where(and(eq(s.gameCompanies.companyId, company.id), eq(s.gameCompanies.role, role)))
+      .orderBy(sql`coalesce(${s.games.year}, 0) DESC`, asc(s.games.title))
+      .all()
+      .map((r) => r.game);
+  return {
+    company: { name: company.name, slug: company.slug },
+    developed: gamesAs("developer"),
+    published: gamesAs("publisher"),
+  };
+}
+
+/** One game, with its developers, publishers and the other games in its series. */
+export function getGameBySlug(
+  slug: string,
+): { game: Game; series: Game[]; developers: CompanyRef[]; publishers: CompanyRef[] } | null {
   const game = db.select().from(s.games).where(eq(s.games.slug, slug)).get();
   if (!game) return null;
   const series = game.series
@@ -919,5 +972,10 @@ export function getGameBySlug(slug: string): { game: Game; series: Game[] } | nu
         .orderBy(asc(s.games.year), asc(s.games.title))
         .all()
     : [];
-  return { game, series };
+  return {
+    game,
+    series,
+    developers: companiesOfGame(game.id, "developer"),
+    publishers: companiesOfGame(game.id, "publisher"),
+  };
 }

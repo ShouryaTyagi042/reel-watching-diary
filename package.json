@@ -11,6 +11,7 @@
     "db:reset": "rm -f data/diary.db data/diary.db-shm data/diary.db-wal && npm run db:migrate",
     "import": "tsx scripts/import-collection.ts && tsx scripts/import-games.ts",
     "covers:games": "tsx scripts/fetch-game-covers.ts",
+    "companies:games": "tsx scripts/fetch-game-companies.ts",
     "setup": "npm run db:migrate && npm run import",
     "verify": "tsx scripts/verify.ts && tsx scripts/check-auth.ts && tsx scripts/check-routes.ts",
     "seed": "tsx scripts/import-collection.ts",
