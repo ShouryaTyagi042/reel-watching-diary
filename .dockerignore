@@ -44,3 +44,6 @@ drizzle.config.ts
 # not in the repository. `scripts/check-shippable.ts` runs during the build and
 # fails if they are missing, so an empty site cannot be deployed by accident.
 # ---------------------------------------------------------------------------
+
+# Copies of the diary taken before migrations. Personal data, and dead weight.
+data/backups/

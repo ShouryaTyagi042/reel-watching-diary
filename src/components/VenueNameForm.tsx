@@ -41,11 +41,11 @@ export function VenueNameForm({ id, name }: { id: string; name: string | null })
 
   if (!editing) {
     return (
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1">
         <button
           type="button"
           onClick={() => setEditing(true)}
- className="label text-faint transition-colors hover:text-accent"
+ className="btn btn-plain min-h-9 px-3 first:-ml-3"
         >
           Rename this cinema
         </button>
@@ -53,7 +53,7 @@ export function VenueNameForm({ id, name }: { id: string; name: string | null })
           <button
             type="button"
             onClick={() => { setValue(""); save(null); }}
- className="label text-faint transition-colors hover:text-accent"
+ className="btn btn-plain min-h-9 px-3 first:-ml-3"
           >
             Remove name
           </button>
@@ -75,25 +75,25 @@ export function VenueNameForm({ id, name }: { id: string; name: string | null })
         placeholder="What is this cinema called?"
         maxLength={120}
         autoFocus
- className="min-w-0 flex-1 border border-line bg-surface px-3 py-2 text-sm text-text placeholder:text-faint focus:border-accent focus:outline-none sm:max-w-xs"
+ className="field min-w-0 flex-1 sm:max-w-sm"
       />
       <button
         type="submit"
         disabled={saving}
- className="border border-accent px-3.5 py-2 text-[13px] text-accent transition-colors hover:bg-accent hover:text-on-accent disabled:opacity-50"
+ className="btn btn-primary min-h-11"
       >
-        {saving ? "Saving…" : "Save"}
+        {saving ? "Saving" : "Save"}
       </button>
       {name !== null && (
         <button
           type="button"
           onClick={() => { setValue(name ?? ""); setEditing(false); setError(null); }}
- className="px-2 py-2 text-[13px] text-faint transition-colors hover:text-text"
+ className="btn btn-plain min-h-11"
         >
           Cancel
         </button>
       )}
-      {error && <p role="alert" className="w-full text-[12px] text-accent">{error}</p>}
+      {error && <p role="alert" className="w-full text-sm text-danger">{error}</p>}
     </form>
   );
 }

@@ -1,16 +1,12 @@
 import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
 import { getImportReport, isEmpty } from "@/lib/queries";
-import { EmptyDiary } from "@/components/EmptyDiary";
-import { formatDateTime } from "@/lib/format";
+import { EmptyArchive, PageHeader, Section } from "@/components/Section";
+import { formatDateTime, pluralize } from "@/lib/format";
 
-export const metadata = { title: "Data" };
+export const metadata = { title: "Import report" };
 
-const SEVERITY = {
-  error: { label: "Error", cls: "text-accent border-accent" },
-  warning: { label: "Check", cls: "text-accent border-accent" },
-  info: { label: "Note", cls: "text-dim border-line-strong" },
-} as const;
+const SEVERITY: Record<string, string> = { error: "Error", warning: "Check", info: "Note" };
 
 /** Groups of counters, in the order they matter when auditing an import. */
 const GROUPS: { title: string; keys: [string, string][] }[] = [
@@ -59,7 +55,7 @@ export default async function DataHealthPage() {
   // For the owner only: one is a form, the other exposes file paths.
   if (!(await isAdmin())) redirect("/signin?next=/data-health");
 
-  if (isEmpty()) return <EmptyDiary />;
+  if (isEmpty()) return <EmptyArchive />;
 
   const { runAt, stats, issues } = getImportReport();
   const counts = { error: 0, warning: 0, info: 0 } as Record<string, number>;
@@ -72,32 +68,20 @@ export default async function DataHealthPage() {
 
   return (
     <>
-      <header className="pt-10 sm:pt-14">
-        <h1 className="mt-2 display text-[clamp(2rem,5vw,3.25rem)]">
-          What the import found
-        </h1>
-        <p className="mt-5 max-w-2xl text-[14px] leading-relaxed text-dim">
-          Every imported record is accounted for here, what came through cleanly, what was
-          ambiguous, and what was deliberately left alone rather than guessed at. Nothing is
-          discarded; anything that could not be resolved is listed below.
-        </p>
-        {runAt && (
-          <p className="data mt-4 text-[11px] text-faint">
-            Last run {formatDateTime(runAt.replace(" ", "T") + "Z") ?? runAt}
-          </p>
-        )}
-      </header>
+      <PageHeader title="Import report">
+        Every record that came in from the original collection, what was ambiguous about it, and what was left alone rather than guessed at.
+        {runAt && <> Last run {formatDateTime(runAt.replace(" ", "T") + "Z") ?? runAt}.</>}
+      </PageHeader>
 
       {stats && (
-        <div className="mt-11 space-y-10">
+        <div className="mt-12 grid gap-x-14 gap-y-10 md:grid-cols-2">
           {GROUPS.map((g) => (
             <section key={g.title}>
-              <h2 className="label mb-3">{g.title}</h2>
-              <dl className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
+              <h2 className="title-section mb-3">{g.title}</h2>
+              <dl>
                 {g.keys.map(([key, label]) => (
-                  <div key={key} className="bg-bg px-4 py-4">
-                    <dd className="display text-[26px] leading-none text-text">{stats[key] ?? 0}</dd>
-                    <dt className="mt-2 text-[11px] leading-snug text-faint">{label}</dt>
+                  <div key={key} className="flex justify-between gap-6 border-t border-line py-2">
+                    <dt className="text-dim">{label}</dt><dd className="tabular-nums">{stats[key] ?? 0}</dd>
                   </div>
                 ))}
               </dl>
@@ -106,57 +90,30 @@ export default async function DataHealthPage() {
         </div>
       )}
 
-      <section className="mt-16">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-3">
-          <div>
-            <h2 className="display text-[26px]">Findings</h2>
-            <p className="mt-1.5 text-[13px] text-faint">
-              {counts.error ?? 0} error, {counts.warning ?? 0} to check, {counts.info ?? 0} note.
-            </p>
-          </div>
-        </div>
-
-        {issues.length === 0 ? (
-          <p className="py-10 text-sm text-dim">
-            The import ran clean, every record, poster and relation resolved without ambiguity.
-          </p>
-        ) : (
-          <div className="space-y-8">
+      <Section title="Findings" note={`${pluralize(counts.error ?? 0, "error")}, ${counts.warning ?? 0} to check, ${pluralize(counts.info ?? 0, "note")}`}>
+        {issues.length === 0 ? <p className="text-dim">Every record, poster and relation resolved cleanly.</p> : (
+          <div className="space-y-3">
             {Object.entries(byKind).map(([kind, list]) => (
-              <div key={kind}>
-                <h3 className="data mb-3 text-[11px] uppercase tracking-[0.14em] text-dim">
-                  {kind.replace(/-/g, " ")} <span className="text-faint">({list.length})</span>
-                </h3>
-                <ul className="border border-line">
-                  {list.map((i) => {
-                    const sev = SEVERITY[i.severity as keyof typeof SEVERITY] ?? SEVERITY.info;
-                    return (
-                      <li key={i.id} className="flex flex-col gap-2 border-b border-line px-4 py-3.5 last:border-b-0 sm:flex-row sm:gap-4">
-                        <span className={`data h-fit shrink-0 border px-1.5 py-0.5 text-[10px] uppercase ${sev.cls}`}>
-                          {sev.label}
-                        </span>
-                        <div className="min-w-0">
-                          {i.subject && <p className="text-[14px] text-text">{i.subject}</p>}
-                          <p className="mt-0.5 text-[13px] leading-relaxed text-dim">{i.detail}</p>
-                        </div>
-                      </li>
-                    );
-                  })}
+              <details key={kind} className="panel px-5 py-3.5" open={list.some((i) => i.severity === "error")}>
+                <summary className="font-medium"><span className="inline-block first-letter:uppercase">{kind.replace(/-/g, " ")}</span> <span className="meta font-normal">{list.length}</span></summary>
+                <ul className="mt-3">
+                  {list.map((i) => (
+                    <li key={i.id} className="grid gap-x-5 border-t border-line py-3 sm:grid-cols-[4rem_minmax(0,1fr)]">
+                      <span className={`text-sm ${i.severity === "error" ? "text-danger" : "text-faint"}`}>{SEVERITY[i.severity] ?? "Note"}</span>
+                      <div className="min-w-0">{i.subject && <p className="[overflow-wrap:anywhere]">{i.subject}</p>}<p className="meta [overflow-wrap:anywhere]">{i.detail}</p></div>
+                    </li>
+                  ))}
                 </ul>
-              </div>
+              </details>
             ))}
           </div>
         )}
-      </section>
+      </Section>
 
-      <section className="mt-16 border border-line bg-surface p-6">
-        <h2 className="display text-xl text-text">Re-running the import</h2>
-        <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-dim">
-          The importer is keyed on stable record ids and upserts every row, so it can be run as often
-          as you like without duplicating anything. Entries you add here are never touched by it.
-        </p>
-        <pre className="mt-4 overflow-x-auto border border-line bg-bg px-4 py-3 data text-dim">npm run import</pre>
-      </section>
+      <Section title="Running the import again">
+        <p className="max-w-[62ch] text-dim">It matches on record ids, so it can be run as often as you like without duplicating anything. Entries added here are never touched by it.</p>
+        <pre className="panel mt-4 w-fit max-w-full overflow-x-auto px-4 py-3 font-mono text-sm">npm run import</pre>
+      </Section>
     </>
   );
 }

@@ -19,6 +19,7 @@ import {
   primaryKey,
   index,
   uniqueIndex,
+  type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 
 /* ------------------------------------------------------------------ movies */
@@ -58,6 +59,13 @@ export const movies = sqliteTable(
     createdTime: text("created_time"),
     /** When the entry was last edited in the app (ISO 8601), NULL if never. */
     updatedAt: text("updated_at"),
+    /**
+     * The day it was watched (YYYY-MM-DD), when that is known. NULL means only
+     * the logging date is, and the UI says "Logged" rather than "Watched".
+     */
+    watchedOn: text("watched_on"),
+    /** What the owner thought, in the small Markdown subset `Notes` renders. */
+    notes: text("notes"),
 
     /** "Cover" cell verbatim (either a relative export path or an https URL). */
     coverRaw: text("cover_raw"),
@@ -108,7 +116,10 @@ export const movieGenres = sqliteTable(
     movieId: text("movie_id").notNull().references(() => movies.id, { onDelete: "cascade" }),
     genreId: text("genre_id").notNull().references(() => genres.id, { onDelete: "cascade" }),
   },
-  (t) => [primaryKey({ columns: [t.movieId, t.genreId] })],
+  (t) => [
+    primaryKey({ columns: [t.movieId, t.genreId] }),
+    index("movie_genres_genre_idx").on(t.genreId),
+  ],
 );
 
 /* ------------------------------------------------------------------ people */
@@ -145,7 +156,10 @@ export const movieActors = sqliteTable(
      */
     role: text("role"),
   },
-  (t) => [primaryKey({ columns: [t.movieId, t.actorId] })],
+  (t) => [
+    primaryKey({ columns: [t.movieId, t.actorId] }),
+    index("movie_actors_actor_idx").on(t.actorId),
+  ],
 );
 
 /** Director. */
@@ -168,11 +182,18 @@ export const movieDirectors = sqliteTable(
     movieId: text("movie_id").notNull().references(() => movies.id, { onDelete: "cascade" }),
     directorId: text("director_id").notNull().references(() => directors.id, { onDelete: "cascade" }),
   },
-  (t) => [primaryKey({ columns: [t.movieId, t.directorId] })],
+  (t) => [
+    primaryKey({ columns: [t.movieId, t.directorId] }),
+    index("movie_directors_director_idx").on(t.directorId),
+  ],
 );
 
 /* ------------------------------------------------------------------ quotes */
-/** Quotes. */
+/**
+ * Lines worth keeping. Each comes from at most one work, so exactly one of
+ * movieId, bookId, gameId and articleId is set, or none when the source is not
+ * in the archive.
+ */
 export const quotes = sqliteTable(
   "quotes",
   {
@@ -184,6 +205,11 @@ export const quotes = sqliteTable(
     favorite: integer("favorite", { mode: "boolean" }).notNull().default(false),
     createdTime: text("created_time"),
     movieId: text("movie_id").references(() => movies.id, { onDelete: "cascade" }),
+    bookId: text("book_id").references((): AnySQLiteColumn => books.id, { onDelete: "cascade" }),
+    gameId: text("game_id").references((): AnySQLiteColumn => games.id, { onDelete: "cascade" }),
+    articleId: text("article_id").references((): AnySQLiteColumn => articles.id, { onDelete: "cascade" }),
+    /** Why it was kept. */
+    note: text("note"),
   },
   (t) => [index("quotes_movie_idx").on(t.movieId)],
 );
@@ -240,6 +266,32 @@ export const cinemaVisits = sqliteTable(
   (t) => [
     uniqueIndex("cinema_visits_movie_idx").on(t.movieId),
     index("cinema_visits_venue_idx").on(t.venueId),
+  ],
+);
+
+/* --------------------------------------------------------------- rewatches */
+/**
+ * Every viewing after the first.
+ *
+ * The first is the entry itself (`movies.watched_on` and its cinema visit), so
+ * it is not repeated here. A rewatch can have its own cinema, which counts as a
+ * visit there like any other.
+ */
+export const rewatches = sqliteTable(
+  "rewatches",
+  {
+    id: text("id").primaryKey(),
+    movieId: text("movie_id").notNull().references(() => movies.id, { onDelete: "cascade" }),
+    /** YYYY-MM-DD. */
+    watchedOn: text("watched_on").notNull(),
+    inCinema: integer("in_cinema", { mode: "boolean" }).notNull().default(false),
+    venueId: text("venue_id").references(() => venues.id, { onDelete: "set null" }),
+    note: text("note"),
+    createdTime: text("created_time").notNull(),
+  },
+  (t) => [
+    index("rewatches_movie_idx").on(t.movieId),
+    index("rewatches_venue_idx").on(t.venueId),
   ],
 );
 
@@ -353,7 +405,7 @@ export const games = sqliteTable(
     slug: text("slug").notNull(),
     /** Release year. */
     year: integer("year"),
-    /** "To Play" | "Playing" | "Completed", or NULL when not recorded. */
+    /** "To Play" | "Playing" | "Completed" | "Abandoned", or NULL for a game with no end to reach. */
     status: text("status"),
     /** Franchise, e.g. "God of War". */
     series: text("series"),
@@ -368,6 +420,12 @@ export const games = sqliteTable(
     /** Date finished (YYYY-MM-DD). */
     finishedOn: text("finished_on"),
     summary: text("summary"),
+    /** What it was played on, e.g. "PlayStation 5". */
+    platform: text("platform"),
+    /** What the owner thought, in the small Markdown subset `Notes` renders. */
+    notes: text("notes"),
+    /** When the entry was last edited in the app (ISO 8601), NULL if never. */
+    updatedAt: text("updated_at"),
     /** When the entry was added to the diary. */
     createdTime: text("created_time"),
     /** Web path under /public for the cover art. */
@@ -436,8 +494,13 @@ export const books = sqliteTable(
     /** Date finished (YYYY-MM-DD). */
     finishedOn: text("finished_on"),
     summary: text("summary"),
-    /** Reading notes, in the small Markdown subset `BookNotes` renders. */
+    /** Reading notes, in the small Markdown subset `Notes` renders. */
     notes: text("notes"),
+    /** Where the reader is, and how long the book is. Either may be unknown. */
+    currentPage: integer("current_page"),
+    pageCount: integer("page_count"),
+    /** When the entry was last edited in the app (ISO 8601), NULL if never. */
+    updatedAt: text("updated_at"),
     /** When the entry was added to the diary. */
     createdTime: text("created_time"),
     /** Web path under /public for the cover art. */
@@ -506,8 +569,12 @@ export const articles = sqliteTable(
     /** Score out of 10, NULL when unrated. */
     ratingValue: real("rating_value"),
     summary: text("summary"),
-    /** Reading notes, in the small Markdown subset `BookNotes` renders. */
+    /** Reading notes, in the small Markdown subset `Notes` renders. */
     notes: text("notes"),
+    /** Date finished (YYYY-MM-DD). */
+    finishedOn: text("finished_on"),
+    /** When the entry was last edited in the app (ISO 8601), NULL if never. */
+    updatedAt: text("updated_at"),
     /** When the entry was added to the diary. */
     createdTime: text("created_time"),
     /** Where the row was seeded from, if it was. */

@@ -1,52 +1,69 @@
 import Link from "next/link";
-import { getQuotes, isEmpty } from "@/lib/queries";
-import { EmptyDiary } from "@/components/EmptyDiary";
+import { FilterSearch } from "@/components/Controls";
+import { Cover } from "@/components/Cover";
+import { AddLine, Lines } from "@/components/Lines";
+import { Empty, PageHeader } from "@/components/Section";
+import { Tabs } from "@/components/Tabs";
+import { isAdmin } from "@/lib/auth";
+import { pluralize } from "@/lib/format";
+import { getItems } from "@/lib/items";
+import { creditLine, hrefOf, type Item } from "@/lib/kinds";
+import { matchesName } from "@/lib/library";
+import { readParams, withParams, type SearchParams } from "@/lib/params";
+import { getLines, getPeople, type Line } from "@/lib/queries";
 
 export const metadata = { title: "Lines" };
 
-export default function QuotesPage() {
-  if (isEmpty()) return <EmptyDiary />;
-  const quotes = getQuotes();
+export default async function LinesPage({ searchParams }: { searchParams: SearchParams }) {
+  const sp = await readParams(searchParams);
+  const admin = await isAdmin();
+  const all = getLines();
+  const sources = admin ? getItems().map((i) => ({ kind: i.kind, slug: i.slug, title: i.title })) : undefined;
+  const add = <AddLine sources={sources} className="btn" />;
+  if (!all.length) return <><PageHeader title="Lines" /><Empty title="No lines kept yet" action={add}>The things people said that you wanted to hold on to.</Empty></>;
+
+  const favourites = all.filter((l) => l.favorite);
+  const only = sp.show === "favourites" && favourites.length > 0;
+  const list = (only ? favourites : all).filter((l) => matchesName(`${l.text} ${l.saidBy ?? ""} ${l.source?.title ?? ""} ${l.source?.by.map((b) => b.name).join(" ") ?? ""}`, sp.q ?? ""));
+
+  // Together with whatever they came from, in the order those were last added to.
+  const groups = new Map<string, { source: Item | null; lines: Line[] }>();
+  for (const l of list) {
+    const key = l.source?.id ?? "";
+    const g = groups.get(key) ?? { source: l.source, lines: [] };
+    g.lines.push(l);
+    groups.set(key, g);
+  }
+  const people = getPeople().filter((p) => list.some((l) => l.saidBy === p.name)).map(({ name, slug }) => ({ name, slug }));
 
   return (
     <>
-      <header className="pt-10 sm:pt-14">
-        <h1 className="mt-2 display text-[clamp(2rem,5vw,3.25rem)]">
-          Lines worth keeping
-        </h1>
-      </header>
+      <PageHeader title="Lines" action={add}>{pluralize(all.length, "thing")} worth remembering, in the words they were said.</PageHeader>
+      <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex w-full max-w-xl"><FilterSearch label="Search lines, speakers and titles" /></div>
+        {favourites.length > 0 && <Tabs label="Show" tabs={[
+          { href: withParams("/quotes", sp, { show: undefined }), label: "All", on: !only },
+          { href: withParams("/quotes", sp, { show: "favourites" }), label: "Favourites", on: only, count: favourites.length },
+        ]} />}
+      </div>
 
-      {quotes.length === 0 ? (
-        <div className="py-24 text-center">
-          <h2 className="display text-2xl">No lines saved yet</h2>
-          <p className="mt-3 text-sm text-dim">
-            Lines saved against an entry show up here.
-          </p>
-        </div>
-      ) : (
-        <ul className="mt-12 space-y-12">
-          {quotes.map((q) => (
-            <li key={q.id}>
-              <figure className="border-l-2 border-accent pl-5 sm:pl-8">
-                <blockquote className="max-w-3xl display text-[clamp(1.25rem,3vw,2rem)] font-light leading-[1.25] text-text">
-                  “{q.text}”
-                </blockquote>
-                <figcaption className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {q.saidBy && <span className="label">{q.saidBy}</span>}
-                  {q.movieSlug ? (
-                    <Link href={`/movies/${q.movieSlug}`} className="label text-dim transition-colors hover:text-accent">
-                      {q.movieTitle}
-                    </Link>
-                  ) : (
-                    <span className="label text-faint">no linked entry</span>
-                  )}
-                  {q.favorite && <span className="data text-[10px] text-accent">★ favourite</span>}
-                </figcaption>
-              </figure>
-            </li>
-          ))}
-        </ul>
-      )}
+      {list.length === 0 && <Empty title="Nothing matches" action={<Link href="/quotes" className="btn">Show every line</Link>}>No line matches “{sp.q}”.</Empty>}
+      {[...groups.values()].map(({ source, lines }) => (
+        <section key={source?.id ?? "none"} className="mt-14 grid gap-x-12 gap-y-6 border-t border-line pt-10 first-of-type:border-t-0 first-of-type:pt-2 md:grid-cols-[14rem_minmax(0,1fr)]">
+          <div className="flex gap-4 md:sticky md:top-10 md:block md:self-start">
+            {source ? (
+              <>
+                {source.kind !== "article" && <Link href={hrefOf(source)} tabIndex={-1} aria-hidden className="block w-14 shrink-0 md:w-24"><Cover title={source.title} src={source.cover} kind={source.kind} sizes="96px" /></Link>}
+                <div className="min-w-0 md:mt-3">
+                  <h2 className="font-medium leading-snug"><Link href={hrefOf(source)} className="transition-colors hover:text-accent">{source.title}</Link></h2>
+                  <p className="meta mt-0.5">{creditLine(source)}</p>
+                </div>
+              </>
+            ) : <h2 className="meta">Not tied to anything</h2>}
+          </div>
+          <Lines lines={lines.map(({ id, text, saidBy, note, favorite }) => ({ id, text, saidBy, note, favorite }))} people={people} />
+        </section>
+      ))}
     </>
   );
 }

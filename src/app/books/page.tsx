@@ -1,99 +1,86 @@
 import Link from "next/link";
-import { BookGrid } from "@/components/BookGrid";
-import { GenreChips } from "@/components/GenreLinks";
-import { countGenres, getAuthors, getBooks, type Book } from "@/lib/queries";
-import { pluralize } from "@/lib/format";
+import { Wall } from "@/components/Card";
+import { FilterSearch } from "@/components/Controls";
+import { Cover } from "@/components/Cover";
+import { PosterFlight } from "@/components/PosterFlight";
+import { LogButton } from "@/components/QuickLog";
+import { Empty, PageHeader, Section } from "@/components/Section";
+import { isAdmin } from "@/lib/auth";
+import { listText, pluralize } from "@/lib/format";
+import { getItems, tally } from "@/lib/items";
+import { hrefOf, logTarget, type Item } from "@/lib/kinds";
+import { matches } from "@/lib/library";
+import { readParams, type SearchParams } from "@/lib/params";
 
 export const metadata = { title: "Books" };
 
-export default function BooksPage() {
-  const books = getBooks();
-  const authors = getAuthors();
-
-  const reading = books.filter((b) => b.status === "Reading");
-  const finished = books.filter((b) => b.status === "Finished");
-  const toRead = books.filter((b) => b.status === "To Read");
-  const other = books.filter((b) => !b.status || !["Reading", "Finished", "To Read"].includes(b.status));
-
-  const rated = books.filter((b) => b.ratingValue !== null);
-  const avg = rated.length ? rated.reduce((n, b) => n + (b.ratingValue ?? 0), 0) / rated.length : null;
+export default async function BooksPage({ searchParams }: { searchParams: SearchParams }) {
+  const sp = await readParams(searchParams);
+  const admin = await isAdmin();
+  const all = getItems().filter((i) => i.kind === "book");
+  if (!all.length) {
+    return <><PageHeader title="Books" /><Empty title="No books yet" action={admin && <Link href="/add?type=book" className="btn btn-primary">Add a book</Link>}>What you are reading, have read and mean to read is kept here.</Empty></>;
+  }
+  const list = all.filter((i) => matches(i, sp.q ?? ""));
+  const reading = list.filter((i) => i.state === "now");
+  const finished = list.filter((i) => i.state === "done").sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+  const next = list.filter((i) => i.state === "next");
+  // Years only for books whose finish is known; the rest would claim a year they were merely typed in.
+  const years = [...new Set(finished.filter((i) => i.dated).map((i) => i.date!.slice(0, 4)))];
+  const undated = finished.filter((i) => !i.dated);
 
   return (
-    <>
-      <header className="pt-10 sm:pt-14">
-        <h1 className="display text-[clamp(2.5rem,6vw,4rem)]">Books</h1>
-        <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-dim">
-          Books read, being read and waiting their turn. To use your own cover, put it
-          in <span className="data">src/Book Covers</span>.
-        </p>
-      </header>
+    <PosterFlight>
+      <PageHeader title="Books" action={admin && <Link href="/add?type=book" className="btn">Add a book</Link>}>
+        {listText([`${all.filter((i) => i.state === "done").length} finished`, ...(reading.length ? [`${reading.length} on the go`] : []), ...(next.length ? [`${next.length} waiting`] : [])])}.
+      </PageHeader>
+      <div data-fade className="mt-8 flex max-w-xl"><FilterSearch label="Search books and authors" /></div>
+      {list.length === 0 && <Empty title="Nothing matches" action={<Link href="/books" className="btn">Clear search</Link>}>No book matches “{sp.q}”.</Empty>}
 
-      {books.length === 0 ? (
-        <div className="py-24 text-center">
-          <h2 className="display text-2xl">No books yet</h2>
-          <p className="mt-3 text-sm text-dim">Run <span className="data">npm run import</span> to seed them.</p>
-        </div>
-      ) : (
-        <>
-          <dl className="mt-9 grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
-            <Stat label="Finished" value={String(finished.length)} />
-            <Stat label="Reading" value={String(reading.length)} />
-            <Stat label="Authors" value={String(authors.length)} />
-            <Stat label="Average rating" value={avg === null ? "—" : `${avg.toFixed(1)}/10`} />
-          </dl>
-
-          <GenreChips base="/books" genres={countGenres(books)} />
-
-          <Shelf title="Reading now" books={reading} />
-          <Shelf title="Finished" books={finished} />
-          <Shelf title="To read" books={toRead} />
-          <Shelf title="Other" note="No status recorded" books={other} />
-
-          <section className="mt-14">
-            <div className="mb-6 flex items-baseline gap-3 border-b border-line pb-3">
-              <h2 className="display text-[26px]">Authors</h2>
-              <span className="data text-[11px] text-faint">{authors.length}</span>
-            </div>
-            <ul className="flex flex-wrap gap-2">
-              {authors.map((a) => (
-                <li key={a.slug}>
-                  <Link
-                    href={`/books/authors/${a.slug}`}
-                    className="inline-flex items-baseline gap-2 border border-line px-3 py-1.5 text-[13px] text-dim transition-colors hover:border-accent hover:text-accent"
-                  >
-                    {a.name}
-                    <span className="data text-[10px] text-faint">{a.books}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </>
+      {reading.length > 0 && (
+        <Section title="Reading now" className="mt-12">
+          <ul className="grid gap-x-10 gap-y-10 lg:grid-cols-2">{reading.map((i) => <li key={i.id}><Reading item={i} /></li>)}</ul>
+        </Section>
       )}
-    </>
+      {years.map((y) => (
+        <Section key={y} title={`Finished in ${y}`} className="mt-16"><Wall items={finished.filter((i) => i.dated && i.date!.startsWith(y))} /></Section>
+      ))}
+      {undated.length > 0 && <Section title="Finished" note={years.length ? "On a day not recorded" : pluralize(undated.length, "book")} className="mt-16"><Wall items={undated} /></Section>}
+      {next.length > 0 && <Section title="To read" className="mt-16"><Wall items={next} /></Section>}
+
+      {!sp.q && (
+        <Section title="Authors" className="mt-16">
+          <ul className="grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
+            {tally(all, (i) => i.by).map((a) => (
+              <li key={a.slug}><Link href={`/people/${a.slug}`} className="group flex min-h-10 items-center justify-between gap-4">
+                <span className="truncate transition-colors group-hover:text-accent">{a.name}</span><span className="meta">{pluralize(a.count, "book")}</span>
+              </Link></li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </PosterFlight>
   );
 }
 
-function Shelf({ title, note, books }: { title: string; note?: string; books: Book[] }) {
-  if (books.length === 0) return null;
+/** An open book: how far in, and what was last written about it. */
+function Reading({ item: i }: { item: Item }) {
+  const share = i.page && i.pages ? Math.min(100, Math.round((i.page / i.pages) * 100)) : null;
   return (
-    <section className="mt-14">
-      <div className="mb-6 flex items-baseline gap-3 border-b border-line pb-3">
-        <h2 className="display text-[26px]">{title}</h2>
-        <span className="data text-[11px] text-faint">
-          {note ? `${note}, ` : ""}{pluralize(books.length, "book")}
-        </span>
+    <article className="flex gap-5 sm:gap-7">
+      <Link href={hrefOf(i)} data-tile="" tabIndex={-1} aria-hidden className="w-28 shrink-0 self-start shadow-[var(--lift)] sm:w-36"><Cover title={i.title} src={i.cover} kind="book" by={i.by[0]?.name} sizes="144px" priority /></Link>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <h3 className="display text-[1.625rem]"><Link href={hrefOf(i)} className="transition-colors hover:text-accent">{i.title}</Link></h3>
+        <p className="mt-1.5 text-dim">{i.by.map((a) => a.name).join(", ")}</p>
+        {(i.excerpt ?? i.summary) && <p className="words mt-3 line-clamp-3 text-dim">{i.excerpt ?? i.summary}</p>}
+        <div className="mt-auto pt-4">
+          {share !== null && <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-line-strong"><div className="h-full rounded-full bg-accent" style={{ width: `${share}%` }} /></div>}
+          <div className="flex items-center justify-between gap-3">
+            <p className="meta">{i.page ? `Page ${i.page}${i.pages ? ` of ${i.pages}, ${share}%` : ""}` : "No page marked yet"}</p>
+            <LogButton target={logTarget(i)} className="btn min-h-9 px-3">Update</LogButton>
+          </div>
+        </div>
       </div>
-      <BookGrid books={books} />
-    </section>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="bg-bg px-4 py-5">
-      <dd className="display text-[30px] leading-none text-text">{value}</dd>
-      <dt className="label mt-2.5">{label}</dt>
-    </div>
+    </article>
   );
 }

@@ -3,15 +3,14 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import { ImageSquare, Trash, Crosshair } from "@phosphor-icons/react";
+import { ImageSquare, MapPin, Trash } from "@phosphor-icons/react";
 
 interface Shot {
   id: string;
   path: string;
   capturedAt: string | null;
-  lat: number | null;
-  lng: number | null;
+  /** Whether it fixed a position. The position itself is never sent. */
+  placed: boolean;
   sourceName: string | null;
 }
 
@@ -38,7 +37,6 @@ export function ShotUpload({
   watchedInTheatre: boolean;
 }) {
   const router = useRouter();
-  const reduce = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,16 +96,10 @@ export function ShotUpload({
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
         {shots.map((sh) => (
-          <motion.figure
-            key={sh.id}
-            initial={reduce ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-            className="well group relative"
-          >
-            <div className="relative aspect-[4/3]">
+          <figure key={sh.id} className="group relative">
+            <div className="well aspect-[4/3]">
               <Image
                 src={sh.path}
                 alt={`Photo taken during ${title}`}
@@ -116,8 +108,8 @@ export function ShotUpload({
                 className="object-cover"
               />
             </div>
-            <figcaption className="data flex items-center gap-1.5 border-t border-line px-2.5 py-2 text-[10px] text-faint">
-              {sh.lat !== null && sh.lng !== null && <Crosshair size={11} className="shrink-0 text-accent" />}
+            <figcaption className="meta mt-2 flex items-center gap-1.5">
+              {sh.placed && <MapPin size={13} weight="fill" className="shrink-0 text-accent" aria-label="Has a location" />}
               <span className="truncate">
                 {sh.capturedAt
                   ? new Date(sh.capturedAt).toLocaleString("en-GB", {
@@ -137,12 +129,12 @@ export function ShotUpload({
               onClick={() => remove(sh.id)}
               disabled={busy}
               aria-label={`Remove photo ${sh.sourceName ?? ""}`.trim()}
-              className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center bg-bg/85 text-faint opacity-0 backdrop-blur-sm transition-opacity hover:text-accent focus-visible:opacity-100 group-hover:opacity-100"
+              className="absolute right-1.5 top-1.5 grid h-9 w-9 place-items-center rounded-full bg-black/75 text-white opacity-0 transition-opacity hover:bg-danger hover:text-black focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
             >
-              <Trash size={13} />
+              <Trash size={16} />
             </button>
             )}
-          </motion.figure>
+          </figure>
         ))}
 
         {admin && (
@@ -150,10 +142,10 @@ export function ShotUpload({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={busy}
-          className="group flex aspect-[4/3] flex-col items-center justify-center gap-2 border border-dashed border-line-strong bg-surface-2 px-3 text-center transition-colors hover:border-accent disabled:opacity-60"
+          className="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-cover bg-surface text-sm text-dim transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-60"
         >
-          <ImageSquare size={22} className="text-faint transition-colors group-hover:text-accent" />
-          <span className="text-[12px] leading-snug text-faint">
+          <ImageSquare size={24} aria-hidden />
+          <span>
             {busy ? "Saving" : shots.length ? "Add more" : "Add photos"}
           </span>
         </button>
@@ -161,7 +153,7 @@ export function ShotUpload({
       </div>
 
       {admin && (
-      <p className="mt-3 text-[11.5px] leading-relaxed text-faint">
+      <p className="label mt-3 max-w-[62ch]">
         {watchedInTheatre
           ? "A photo with GPS places the cinema. Photos within 250 m of one already on record count as the same cinema."
           : "Mark this entry as watched in a cinema first, then a photo with GPS will place the venue."}
@@ -171,11 +163,11 @@ export function ShotUpload({
       {result && (
         <ul role="status" className="mt-3 space-y-1">
           {result.map((line) => (
-            <li key={line} className="text-[12.5px] leading-relaxed text-dim">{line}</li>
+            <li key={line} className="text-sm text-dim">{line}</li>
           ))}
         </ul>
       )}
-      {error && <p role="alert" className="mt-3 text-[12.5px] text-accent">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
 
       <input
         ref={inputRef}

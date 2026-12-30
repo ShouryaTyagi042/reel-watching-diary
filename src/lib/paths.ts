@@ -14,6 +14,8 @@ import { thumbnailStem } from "./thumbnail-name";
 export const ASSETS_DIR = path.resolve(process.cwd(), process.env.ASSETS_DIR ?? "../src");
 export const EXPORT_DIR = path.resolve(process.cwd(), process.env.EXPORT_DIR ?? "../d");
 export const THUMBS_DIR = path.join(ASSETS_DIR, "Movies Thumbnails");
+export const BOOK_COVERS_DIR = path.join(ASSETS_DIR, "Book Covers");
+export const GAME_COVERS_DIR = path.join(ASSETS_DIR, "Game Covers");
 /** Photos taken during a screening, one folder per entry. */
 export const SHOTS_DIR = path.join(ASSETS_DIR, "Movie Shots");
 export const PUBLIC_DIR = path.join(process.cwd(), "public");

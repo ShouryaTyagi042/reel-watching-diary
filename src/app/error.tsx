@@ -2,30 +2,17 @@
 
 import { useEffect } from "react";
 
-export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  useEffect(() => {
-    console.error(error);
-  }, [error]);
-
+export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useEffect(() => { console.error(error); }, [error]);
   return (
-    <div className="mx-auto max-w-lg py-28 text-center">
-      <h1 className="mt-3 display text-3xl text-text">This page didn’t load</h1>
-      <p className="mt-4 text-sm leading-relaxed text-dim">
-        The diary reads from a local SQLite file. If this is the first run, the database may not exist
-        yet, run <code className="data text-dim">npm run db:migrate &amp;&amp; npm run import</code>.
+    <div className="grid min-h-[60dvh] place-content-center text-center">
+      <h1 className="title-page">This page did not load</h1>
+      <p className="mx-auto mt-3 max-w-[50ch] text-dim">
+        Reel reads from a local database file. If this is the first run, it may not exist yet: run{" "}
+        <code className="font-mono text-sm text-text">npm run db:migrate</code>, then try again.
       </p>
-      {error.message && (
-        <pre className="mt-6 overflow-x-auto border border-line bg-surface px-4 py-3 text-left data text-[11px] text-faint">
-          {error.message}
-        </pre>
-      )}
-      <button
-        type="button"
-        onClick={reset}
- className="mt-7 border border-accent px-4 py-2 text-[13px] text-accent transition-colors hover:bg-accent hover:text-on-accent"
-      >
-        Try again
-      </button>
+      {error.message && <pre className="panel mx-auto mt-6 max-w-full overflow-x-auto px-4 py-3 text-left font-mono text-sm text-dim">{error.message}</pre>}
+      <div className="mt-7"><button type="button" onClick={reset} className="btn btn-primary">Try again</button></div>
     </div>
   );
 }

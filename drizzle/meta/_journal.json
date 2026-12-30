@@ -113,6 +113,13 @@
       "when": 1789236069330,
       "tag": "0015_articles",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1789236069331,
+      "tag": "0016_journal",
+      "breakpoints": true
     }
   ]
 }

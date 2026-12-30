@@ -8,7 +8,7 @@ import path from "node:path";
 import fs from "node:fs";
 import * as schema from "./schema";
 
-export function openDb(dbPath = path.join(process.cwd(), "data", "diary.db")) {
+export function openDb(dbPath = process.env.DIARY_DB ?? path.join(process.cwd(), "data", "diary.db")) {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const sqlite = new Database(dbPath);
   sqlite.pragma("journal_mode = WAL");

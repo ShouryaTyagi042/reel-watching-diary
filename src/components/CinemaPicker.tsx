@@ -2,8 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import { Crosshair, Plus, X } from "@phosphor-icons/react";
+import { MapPin, Plus, X } from "@phosphor-icons/react";
 
 export interface KnownVenue {
   id: string;
@@ -34,7 +33,6 @@ export function CinemaPicker({
   venues: KnownVenue[];
 }) {
   const router = useRouter();
-  const reduce = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
@@ -69,30 +67,25 @@ export function CinemaPicker({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-1.5 border border-line px-3 py-1.5 text-[12.5px] text-dim transition-colors hover:border-accent hover:text-accent"
+          className="btn min-h-9 px-3"
         >
-          <Crosshair size={13} />
+          <MapPin size={15} aria-hidden />
           {current.id ? "Change cinema" : "Set the cinema"}
         </button>
-        {error && <span role="alert" className="text-[12px] text-accent">{error}</span>}
+        {error && <span role="alert" className="text-sm text-danger">{error}</span>}
       </div>
     );
   }
 
   return (
-    <motion.div
-      initial={reduce ? false : { opacity: 0, y: -4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-      className="border border-line bg-surface p-4"
-    >
+    <div className="panel max-w-md p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <span className="label">Which cinema?</span>
+        <span className="font-medium">Which cinema?</span>
         <button
           type="button"
           onClick={() => { setOpen(false); setNaming(false); setError(null); }}
           aria-label="Close"
-          className="grid h-7 w-7 place-items-center text-faint transition-colors hover:text-text"
+          className="btn-icon -mr-2 -mt-1"
         >
           <X size={14} />
         </button>
@@ -107,20 +100,20 @@ export function CinemaPicker({
                 type="button"
                 disabled={busy || isCurrent}
                 onClick={() => send({ venueId: v.id })}
-                className={`flex w-full items-center justify-between gap-3 border px-3 py-2 text-left transition-colors ${
+                className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-control px-3 py-2 text-left transition-colors ${
                   isCurrent
-                    ? "border-accent text-accent"
-                    : "border-line text-dim hover:border-accent hover:text-text"
+                    ? "bg-accent-quiet"
+                    : "hover:bg-surface-2"
                 } disabled:cursor-default`}
               >
                 <span className="min-w-0">
-                  <span className="block truncate text-[13.5px]">{v.name ?? v.label}</span>
-                  <span className="data block text-[10px] text-faint">
+                  <span className="block truncate">{v.name ?? v.label}</span>
+                  <span className="label block">
                     {v.visits} {v.visits === 1 ? "visit" : "visits"}
                     {v.hasPosition ? ", placed by photo" : ", no position"}
                   </span>
                 </span>
-                {isCurrent && <span className="data shrink-0 text-[10px]">current</span>}
+                {isCurrent && <span className="label shrink-0">current</span>}
               </button>
             </li>
           );
@@ -140,12 +133,12 @@ export function CinemaPicker({
             placeholder="What is it called?"
             maxLength={120}
             autoFocus
-            className="min-w-0 flex-1 border border-line bg-bg px-3 py-2 text-[13.5px] text-text placeholder:text-faint focus:border-accent focus:outline-none"
+            className="field min-w-0 flex-1"
           />
           <button
             type="submit"
             disabled={busy || !name.trim()}
-            className="bg-accent px-3.5 py-2 text-[13px] font-medium text-on-accent transition-transform active:scale-[0.98] disabled:opacity-40"
+            className="btn btn-primary min-h-11"
           >
             {busy ? "Saving" : "Add"}
           </button>
@@ -155,7 +148,7 @@ export function CinemaPicker({
           type="button"
           onClick={() => setNaming(true)}
           disabled={busy}
-          className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] text-dim transition-colors hover:text-accent"
+          className="btn btn-plain mt-2 px-3"
         >
           <Plus size={12} weight="bold" />
           A cinema that is not listed
@@ -167,17 +160,17 @@ export function CinemaPicker({
           type="button"
           onClick={() => send({ venueId: null })}
           disabled={busy}
-          className="mt-3 block text-[12px] text-faint transition-colors hover:text-accent"
+          className="btn btn-plain px-3"
         >
           Forget which cinema it was
         </button>
       )}
 
-      <p className="mt-3 text-[11px] leading-relaxed text-faint">
+      <p className="label mt-3 px-3">
         A cinema named here has no position. Attach a geotagged photo from a visit to place it.
       </p>
 
-      {error && <p role="alert" className="mt-2 text-[12px] text-accent">{error}</p>}
-    </motion.div>
+      {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
+    </div>
   );
 }

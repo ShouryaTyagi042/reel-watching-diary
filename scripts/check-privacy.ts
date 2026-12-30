@@ -61,6 +61,8 @@ async function main() {
 
   const pages = [
     "/", "/library", "/library?page=2", "/cinemas", "/genres", "/people", "/quotes",
+    "/diary", "/diary?view=calendar", "/watchlist", "/games", "/books", "/articles",
+    ...["a", "cinema", "unnamed", ...venues.flatMap((v) => [v.name ?? v.label])].map((q) => `/api/search?q=${encodeURIComponent(q)}`),
     ...venues.map((v) => `/cinemas/${v.slug}`),
     ...movies.map((m) => `/movies/${m.slug}`),
   ];

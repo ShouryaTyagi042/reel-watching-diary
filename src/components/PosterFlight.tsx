@@ -8,14 +8,14 @@ import { animate, useReducedMotion } from "motion/react";
  * Choosing a film carries its poster up to the corner, and the details follow.
  *
  * The poster is the one thing both pages have, so it is the thing that moves:
- * it leaves the grid, travels to where the film page keeps it, and the rest of
+ * it leaves the grid, travels to where the detail page keeps it, and the rest of
  * that page arrives around it. Nothing is revealed or wiped; the artwork simply
  * goes where it is going.
  *
  * It survives the route change by being a copy. The real tile belongs to the
- * library page and is destroyed when that page unmounts, so what flies is a
+ * page it was on and is destroyed when that page unmounts, so what flies is a
  * plain div on `document.body`, outside React's tree, carrying the poster as a
- * background image. When the film page has drawn its own poster the copy lands
+ * background image. When the detail page has drawn its own poster the copy lands
  * exactly on it and fades, which is why the join cannot be seen: both are the
  * same picture at the same size.
  *
@@ -26,7 +26,7 @@ import { animate, useReducedMotion } from "motion/react";
  */
 
 /*
- * Seconds for the poster to reach the corner, and so how long the film page is
+ * Seconds for the poster to reach the corner, and so how long the detail page is
  * waited for. Eased out, it is visibly there well before this elapses, and at
  * 0.55 that left it sitting alone on a black page for a beat before the details
  * arrived. The flight still reads at 0.42 and the hold mostly goes.
@@ -38,18 +38,18 @@ const SPREAD = 0.02; // how far the rest of the grid drifts as it goes
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 /**
- * Where the film page keeps its poster, worked out from the same numbers that
- * page lays itself out with. It only has to be close: once the real poster
- * exists the copy corrects onto it.
+ * Where a detail page keeps its cover, worked out from the numbers `DetailHero`
+ * lays itself out with. It only has to be close: once the real cover exists the
+ * copy corrects onto it.
  */
 function corner(): { left: number; top: number; width: number } {
   const vw = window.innerWidth;
-  const pad = vw >= 1024 ? 40 : vw >= 640 ? 24 : 16;
-  const left = Math.max(pad, (vw - 1440) / 2 + pad);
-  const width = vw >= 1024 ? 260 : vw >= 640 ? 200 : 160;
-  const header = document.querySelector("header")?.getBoundingClientRect().height ?? 68;
-  // The back link and the header's own top margin sit between them.
-  return { left, top: header + 74, width };
+  const main = document.getElementById("main")!;
+  const box = main.getBoundingClientRect();
+  const left = box.left + parseFloat(getComputedStyle(main).paddingLeft);
+  const width = vw >= 1024 ? 272 : vw >= 640 ? 208 : 144;
+  const top = box.top + window.scrollY + (vw >= 640 ? 56 : 24);
+  return { left, top, width };
 }
 
 export function PosterFlight({ children }: { children: React.ReactNode }) {
@@ -73,7 +73,8 @@ export function PosterFlight({ children }: { children: React.ReactNode }) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
 
     const href = link.getAttribute("href");
-    const img = link.querySelector("img");
+    // Artwork shown whole sits over a blurred copy of itself; the last is the real one.
+    const img = [...link.querySelectorAll("img")].at(-1);
     if (!href || !img || reduce || !root.current) return;
 
     e.preventDefault();
@@ -90,7 +91,8 @@ export function PosterFlight({ children }: { children: React.ReactNode }) {
       height: `${from.height}px`,
       transformOrigin: "top left",
       backgroundImage: `url("${img.currentSrc || img.src}")`,
-      backgroundSize: "cover",
+      backgroundSize: getComputedStyle(img).objectFit,
+      backgroundRepeat: "no-repeat",
       backgroundPosition: "center",
       zIndex: "60",
       pointerEvents: "none",
@@ -101,10 +103,10 @@ export function PosterFlight({ children }: { children: React.ReactNode }) {
     /*
      * The copy outlives this component on purpose.
      *
-     * Navigating unmounts the library page, so anything torn down with it is
+     * Navigating unmounts the page it was on, so anything torn down with it is
      * torn down at the exact moment the flight matters. An earlier version
      * dropped the copy in an effect cleanup and it vanished on the route change;
-     * that looked right only because the film page happens to put its poster in
+     * that looked right only because the detail page happens to put its poster in
      * the same place, and any difference would have shown as a jump. So the copy
      * owns its own ending: it lands, or it goes back, or it times out.
      */
@@ -153,11 +155,11 @@ export function PosterFlight({ children }: { children: React.ReactNode }) {
 
     window.setTimeout(() => router.push(href), TRAVEL * 1000);
 
-    // Land on the film page's own poster as soon as it has one.
+    // Land on the detail page's own poster as soon as it has one.
     const started = performance.now();
     const land = () => {
       if (!alive) return;
-      const target = document.querySelector("[data-poster-target] img") as HTMLElement | null;
+      const target = [...document.querySelectorAll<HTMLElement>("[data-poster-target] img")].at(-1);
       const box = target?.getBoundingClientRect();
       if (box && box.width > 0) {
         animate(
@@ -179,8 +181,30 @@ export function PosterFlight({ children }: { children: React.ReactNode }) {
     window.setTimeout(() => requestAnimationFrame(land), TRAVEL * 1000);
   }
 
+  /** Arrow keys walk the wall the way it looks, row by row. */
+  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
+    const here = (e.target as Element).closest?.("a[data-tile]");
+    if (!here || !root.current) return;
+    const tiles = [...root.current.querySelectorAll<HTMLAnchorElement>("a[data-tile]")];
+    const at = tiles.indexOf(here as HTMLAnchorElement);
+    const from = here.getBoundingClientRect();
+    let next: HTMLAnchorElement | undefined;
+    if (e.key === "ArrowRight") next = tiles[at + 1];
+    else if (e.key === "ArrowLeft") next = tiles[at - 1];
+    else {
+      const down = e.key === "ArrowDown";
+      const inColumn = (down ? tiles.slice(at + 1) : tiles.slice(0, at).reverse());
+      next = inColumn.find((t) => Math.abs(t.getBoundingClientRect().left - from.left) < from.width / 2);
+    }
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+    next.scrollIntoView({ block: "nearest", inline: "center" });
+  }
+
   return (
-    <div ref={root} onClickCapture={onClick}>
+    <div ref={root} onClickCapture={onClick} onKeyDown={onKeyDown}>
       {children}
     </div>
   );

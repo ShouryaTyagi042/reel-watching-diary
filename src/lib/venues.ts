@@ -144,7 +144,9 @@ export function pruneEmptyVenues(db: DiaryDb) {
     .filter(
       (v) =>
         !db.select({ id: s.cinemaVisits.id }).from(s.cinemaVisits)
-          .where(eq(s.cinemaVisits.venueId, v.id)).get(),
+          .where(eq(s.cinemaVisits.venueId, v.id)).get() &&
+        !db.select({ id: s.rewatches.id }).from(s.rewatches)
+          .where(eq(s.rewatches.venueId, v.id)).get(),
     );
   for (const o of orphans) db.delete(s.venues).where(eq(s.venues.id, o.id)).run();
   return orphans.length;

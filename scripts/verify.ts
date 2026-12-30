@@ -54,6 +54,14 @@ check("no line points at a missing entry",
 check("no photo points at a missing entry",
   count("movie_shots WHERE movie_id NOT IN (SELECT id FROM movies)") === 0);
 
+for (const [column, table] of [["book_id", "books"], ["game_id", "games"], ["article_id", "articles"]]) {
+  check(`no line points at a missing row in ${table}`,
+    count(`quotes WHERE ${column} IS NOT NULL AND ${column} NOT IN (SELECT id FROM ${table})`) === 0);
+}
+check("no line claims two sources",
+  count("quotes WHERE (movie_id IS NOT NULL) + (book_id IS NOT NULL) + (game_id IS NOT NULL) + (article_id IS NOT NULL) > 1") === 0);
+check("foreign keys hold", sqlite.pragma("foreign_key_check") instanceof Array && (sqlite.pragma("foreign_key_check") as unknown[]).length === 0);
+
 console.log("\nFiles on disk");
 const posters = all<{ title: string; poster_path: string }>(
   "SELECT title, poster_path FROM movies WHERE poster_path IS NOT NULL");
@@ -90,7 +98,9 @@ check("every photo-placed cinema has coordinates",
 check("every cinema has a name or a position",
   count("venues WHERE (name IS NULL OR trim(name) = '') AND (lat IS NULL OR lng IS NULL)") === 0);
 check("no cinema exists without a visit",
-  count("venues v WHERE NOT EXISTS (SELECT 1 FROM cinema_visits WHERE venue_id = v.id)") === 0);
+  count("venues v WHERE NOT EXISTS (SELECT 1 FROM cinema_visits WHERE venue_id = v.id) AND NOT EXISTS (SELECT 1 FROM rewatches WHERE venue_id = v.id)") === 0);
+check("every rewatch belongs to an entry that has been watched",
+  count("rewatches WHERE movie_id NOT IN (SELECT id FROM movies WHERE status IS NOT 'To Watch')") === 0);
 const named = all<{ name: string | null; label: string }>("SELECT name, label FROM venues");
 console.log(`     ${named.map((v) => v.name ?? `(unnamed) ${v.label}`).join("; ")}`);
 
@@ -103,6 +113,12 @@ check("no release year is implausible",
   count("movies WHERE year IS NOT NULL AND (year < 1870 OR year > 2200)") === 0);
 check("status is always a known value",
   count("movies WHERE status IS NOT NULL AND status NOT IN ('Watched','Watching','To Watch')") === 0);
+check("every shelf status is a known value",
+  count("books WHERE status IS NOT NULL AND status NOT IN ('Finished','Reading','To Read')") === 0 &&
+  count("articles WHERE status IS NOT NULL AND status NOT IN ('Finished','Reading','To Read')") === 0 &&
+  count("games WHERE status IS NOT NULL AND status NOT IN ('Completed','Playing','To Play','Abandoned')") === 0);
+check("nothing still to watch has a date it was watched",
+  count("movies WHERE status = 'To Watch' AND watched_on IS NOT NULL") === 0);
 check("format is always a known value",
   count("movies WHERE format IS NOT NULL AND format NOT IN ('Movie','TV Show')") === 0);
 

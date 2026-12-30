@@ -1,109 +1,111 @@
 import Link from "next/link";
-import { GameGrid } from "@/components/GameGrid";
-import { GenreChips } from "@/components/GenreLinks";
-import { countGenres, getCompanies, getGames, type Game } from "@/lib/queries";
+import { Wall } from "@/components/Card";
+import { FilterSearch, ParamSelect } from "@/components/Controls";
+import { Cover } from "@/components/Cover";
+import { PosterFlight } from "@/components/PosterFlight";
+import { LogButton } from "@/components/QuickLog";
+import { Empty, PageHeader, Section } from "@/components/Section";
+import { isAdmin } from "@/lib/auth";
 import { pluralize } from "@/lib/format";
+import { byRating, byRecent, getItems } from "@/lib/items";
+import { hoursText, hrefOf, logTarget, type Item } from "@/lib/kinds";
+import { matches } from "@/lib/library";
+import { readParams, type SearchParams } from "@/lib/params";
+import { getCompanies } from "@/lib/queries";
 
 export const metadata = { title: "Games" };
 
-export default function GamesPage() {
-  const games = getGames();
-  const developers = getCompanies("developer");
-  const publishers = getCompanies("publisher");
+const SORTS: Record<string, { label: string; cmp: (a: Item, b: Item) => number }> = {
+  recent: { label: "Recently updated", cmp: byRecent },
+  hours: { label: "Most played", cmp: (a, b) => (b.hours ?? -1) - (a.hours ?? -1) },
+  rating: { label: "Highest rated", cmp: byRating },
+  newest: { label: "Newest release", cmp: (a, b) => (b.year ?? 0) - (a.year ?? 0) },
+  title: { label: "Title", cmp: (a, b) => a.title.localeCompare(b.title) },
+};
 
-  const playing = games.filter((g) => g.status === "Playing");
-  const completed = games.filter((g) => g.status === "Completed");
-  const toPlay = games.filter((g) => g.status === "To Play");
-  const other = games.filter((g) => !g.status || !["Playing", "Completed", "To Play"].includes(g.status));
-
-  const hours = games.reduce((n, g) => n + (g.hours ?? 0), 0);
-  const rated = games.filter((g) => g.ratingValue !== null);
-  const avg = rated.length ? rated.reduce((n, g) => n + (g.ratingValue ?? 0), 0) / rated.length : null;
+export default async function GamesPage({ searchParams }: { searchParams: SearchParams }) {
+  const sp = await readParams(searchParams);
+  const admin = await isAdmin();
+  const all = getItems().filter((i) => i.kind === "game");
+  if (!all.length) {
+    return <><PageHeader title="Games" /><Empty title="No games yet" action={admin && <Link href="/add?type=game" className="btn btn-primary">Add a game</Link>}>Games you play, finish or give up on are kept here.</Empty></>;
+  }
+  const sort = SORTS[sp.sort ?? ""] ? sp.sort : "recent";
+  const list = all.filter((i) => matches(i, sp.q ?? "")).sort(SORTS[sort].cmp);
+  const hours = all.reduce((n, i) => n + (i.hours ?? 0), 0);
+  const searching = !!sp.q;
+  const playing = list.filter((i) => i.state === "now");
+  const most = all.filter((i) => i.hours).sort((a, b) => b.hours! - a.hours!).slice(0, 8);
+  const shelves: [string, Item[]][] = [
+    ["Completed", list.filter((i) => i.state === "done" && i.status)],
+    ["Played", list.filter((i) => i.state === "done" && !i.status)],
+    ["Abandoned", list.filter((i) => i.state === "left")],
+    ["To play", list.filter((i) => i.state === "next")],
+  ];
 
   return (
-    <>
-      <header className="pt-10 sm:pt-14">
-        <h1 className="display text-[clamp(2.5rem,6vw,4rem)]">Games</h1>
-        <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-dim">
-          Video games played, with the hours they took. Covers are the box art from each game’s
-          Wikipedia article unless you have put your own in <span className="data">src/Game Covers</span>.
-        </p>
-      </header>
+    <PosterFlight>
+      <PageHeader title="Games" action={admin && <Link href="/add?type=game" className="btn">Add a game</Link>}>
+        {pluralize(all.length, "game")}{hours > 0 && <> and {Math.round(hours).toLocaleString("en-GB")} hours</>}.
+      </PageHeader>
+      <div data-fade className="mt-8 flex flex-wrap gap-2 sm:flex-nowrap">
+        <FilterSearch label="Search games, studios and series" className="max-sm:basis-full" />
+        <ParamSelect name="sort" label="Sort by" fallback="recent" className="w-full sm:w-52" options={Object.entries(SORTS).map(([value, s]) => ({ value, label: s.label }))} />
+      </div>
 
-      {games.length === 0 ? (
-        <div className="py-24 text-center">
-          <h2 className="display text-2xl">No games yet</h2>
-          <p className="mt-3 text-sm text-dim">Run <span className="data">npm run import</span> to seed them.</p>
-        </div>
-      ) : (
-        <>
-          <dl className="mt-9 grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
-            <Stat label="Played" value={String(games.length)} />
-            <Stat label="Hours" value={Math.round(hours).toLocaleString("en-GB")} />
-            <Stat label="Completed" value={String(completed.length)} />
-            <Stat label="Average rating" value={avg === null ? "—" : `${avg.toFixed(1)}/10`} />
-          </dl>
+      {list.length === 0 && <Empty title="Nothing matches" action={<Link href="/games" className="btn">Clear search</Link>}>No game matches “{sp.q}”.</Empty>}
 
-          <GenreChips base="/games" genres={countGenres(games)} />
-
-          <Shelf title="Playing now" games={playing} />
-          <Shelf title="Completed" games={completed} />
-          <Shelf title="To play" games={toPlay} />
-          <Shelf title="Played" note="No status recorded" games={other} />
-
-          <Companies title="Developers" companies={developers} />
-          <Companies title="Publishers" companies={publishers} />
-        </>
+      {playing.length > 0 && (
+        <Section title="Playing now" className="mt-12">
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {playing.map((i) => (
+              <li key={i.id} className="panel flex gap-4 p-3.5">
+                <Link href={hrefOf(i)} data-tile="" tabIndex={-1} aria-hidden className="w-24 shrink-0"><Cover title={i.title} src={i.cover} kind="game" native sizes="96px" /></Link>
+                <div className="flex min-w-0 flex-1 flex-col py-1">
+                  <h3 className="line-clamp-2 font-medium leading-snug"><Link href={hrefOf(i)} className="transition-colors hover:text-accent">{i.title}</Link></h3>
+                  <p className="meta mt-1 line-clamp-1">{i.by[0]?.name}</p>
+                  <div className="mt-auto flex items-end justify-between gap-2">
+                    <p>{i.hours ? <><span className="display text-2xl tabular-nums">{i.hours}</span> <span className="meta">hours</span></> : <span className="meta">No playtime yet</span>}</p>
+                    <LogButton target={logTarget(i)} className="btn btn-plain -mb-1.5 -mr-1 min-h-9 px-2.5">Update</LogButton>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Section>
       )}
-    </>
-  );
-}
 
-function Shelf({ title, note, games }: { title: string; note?: string; games: Game[] }) {
-  if (games.length === 0) return null;
-  return (
-    <section className="mt-14">
-      <div className="mb-6 flex items-baseline gap-3 border-b border-line pb-3">
-        <h2 className="display text-[26px]">{title}</h2>
-        <span className="data text-[11px] text-faint">
-          {note ? `${note}, ` : ""}{pluralize(games.length, "game")}
-        </span>
-      </div>
-      <GameGrid games={games} />
-    </section>
-  );
-}
+      {most.length > 2 && !searching && (
+        <Section title="Where the hours went" className="mt-16">
+          <ol className="max-w-4xl space-y-1">
+            {most.map((i) => (
+              <li key={i.id}>
+                <Link href={hrefOf(i)} className="group grid grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-x-4 rounded-control py-1.5 sm:grid-cols-[14rem_minmax(0,1fr)_4.5rem]">
+                  <span className="truncate transition-colors group-hover:text-accent">{i.title}</span>
+                  <span aria-hidden className="h-2 rounded-full bg-line-strong transition-colors group-hover:bg-accent max-sm:order-last max-sm:col-span-2 max-sm:mt-1" style={{ width: `${Math.max(1, (i.hours! / most[0].hours!) * 100)}%` }} />
+                  <span className="meta text-right tabular-nums">{hoursText(i.hours)!.replace("hours", "h").replace("hour", "h")}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </Section>
+      )}
 
-function Companies({ title, companies }: { title: string; companies: { name: string; slug: string; games: number }[] }) {
-  if (companies.length === 0) return null;
-  return (
-    <section className="mt-14">
-      <div className="mb-6 flex items-baseline gap-3 border-b border-line pb-3">
-        <h2 className="display text-[26px]">{title}</h2>
-        <span className="data text-[11px] text-faint">{companies.length}</span>
-      </div>
-      <ul className="flex flex-wrap gap-2">
-        {companies.map((c) => (
-          <li key={c.slug}>
-            <Link
-              href={`/games/companies/${c.slug}`}
-              className="inline-flex items-baseline gap-2 border border-line px-3 py-1.5 text-[13px] text-dim transition-colors hover:border-accent hover:text-accent"
-            >
-              {c.name}
-              <span className="data text-[10px] text-faint">{c.games}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
+      {shelves.map(([title, items]) => items.length > 0 && (
+        <Section key={title} title={title} note={pluralize(items.length, "game")} className="mt-16"><Wall items={items} native /></Section>
+      ))}
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="bg-bg px-4 py-5">
-      <dd className="display text-[30px] leading-none text-text">{value}</dd>
-      <dt className="label mt-2.5">{label}</dt>
-    </div>
+      {!searching && (
+        <Section title="Studios and publishers" className="mt-16">
+          <ul className="grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
+            {getCompanies().map((c) => (
+              <li key={c.slug}><Link href={`/games/companies/${c.slug}`} className="group flex min-h-10 items-center justify-between gap-4">
+                <span className="truncate transition-colors group-hover:text-accent">{c.name}</span><span className="meta tabular-nums">{c.games.length}</span>
+              </Link></li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </PosterFlight>
   );
 }

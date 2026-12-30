@@ -68,7 +68,7 @@ export function RatingSlider({
         </AnimatePresence>
       </div>
 
-      <div className="flex items-center gap-5 border-b border-line-strong pb-3 has-[input:focus-visible]:border-accent">
+      <div className="flex items-center gap-5 rounded-control has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-4 has-[input:focus-visible]:outline-accent">
         {/* Readout. The number rolls rather than snaps, so a drag reads as motion. */}
         <div className="relative flex h-10 w-[4.5rem] shrink-0 items-baseline overflow-hidden" aria-hidden>
           <AnimatePresence mode="popLayout" initial={false}>
@@ -85,7 +85,7 @@ export function RatingSlider({
               {shown ?? "–"}
             </motion.span>
           </AnimatePresence>
-          <span className="data ml-1 text-[11px] text-faint">/{RATING_MAX}</span>
+          <span className="ml-1 text-sm text-faint">/{RATING_MAX}</span>
         </div>
 
         <div className="min-w-0 flex-1">
@@ -115,7 +115,7 @@ export function RatingSlider({
                 <motion.span
                   key={step}
                   aria-hidden
-                  className={`block flex-1 origin-bottom ${on ? "bg-accent" : preview ? "bg-accent-quiet" : "bg-line-strong"}`}
+                  className={`block flex-1 origin-bottom rounded-sm ${on ? "bg-accent" : preview ? "bg-accent-quiet" : "bg-line-strong"}`}
                   style={{ height: `${30 + step * 7}%` }}
                   initial={false}
                   animate={{ scaleY: on ? 1 : preview ? 0.8 : 0.55 }}
@@ -149,9 +149,9 @@ export function RatingSlider({
             {STEPS.map((step) => (
               <motion.span
                 key={step}
-                className={`data flex-1 text-center text-[10px] ${n === step ? "text-accent" : "text-faint"}`}
+                className={`flex-1 text-center text-xs tabular-nums ${n === step ? "text-accent" : "text-faint"}`}
                 initial={false}
-                animate={{ opacity: n === step ? 1 : 0.55, y: n === step ? -2 : 0 }}
+                animate={{ opacity: 1, y: n === step ? -2 : 0 }}
                 transition={transition}
               >
                 {step}
@@ -160,9 +160,6 @@ export function RatingSlider({
           </div>
         </div>
       </div>
-      <span className="mt-1.5 block text-[11px] text-faint">
-        {n === null ? "Not rated. Drag or click a bar to rate." : "Drag, click, or use the arrow keys."}
-      </span>
     </div>
   );
 }

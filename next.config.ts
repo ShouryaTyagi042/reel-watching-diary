@@ -14,6 +14,15 @@ const nextConfig: NextConfig = {
    */
   output: "standalone",
 
+  // Artwork added after the server started. Files already in public/ are served
+  // before this is reached.
+  async rewrites() {
+    return [{
+      source: "/:dir(posters|shots|people|games|books)/:file(.+\\.(?:jpe?g|png|webp|avif|gif))",
+      destination: "/api/media/:dir/:file",
+    }];
+  },
+
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   // There is an unrelated package-lock.json in the user's home directory, which
   // makes Next infer ~ as the workspace root and trace far more of the disk than
@@ -39,6 +48,7 @@ const nextConfig: NextConfig = {
       ".agents/**",
       ".claude/**",
       "scripts/**",
+      "data/backups/**",
       "**/*.tsbuildinfo",
       "**/.DS_Store",
     ],

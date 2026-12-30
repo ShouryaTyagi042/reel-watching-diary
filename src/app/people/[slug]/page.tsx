@@ -1,115 +1,77 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Avatar, PersonChip } from "@/components/Avatar";
-import { MovieCard } from "@/components/MovieCard";
-import { getPersonBySlug, type MovieCard as MovieCardRow } from "@/lib/queries";
-import { pluralize } from "@/lib/format";
+import { Card } from "@/components/Card";
+import { CoverLight } from "@/components/CoverLight";
+import { Face, PersonRow } from "@/components/Face";
+import { Section } from "@/components/Section";
+import { average, listText, pluralize } from "@/lib/format";
+import { byRating } from "@/lib/items";
+import type { Item } from "@/lib/kinds";
+import { getLines, getPersonBySlug } from "@/lib/queries";
+import { Lines } from "@/components/Lines";
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const p = getPersonBySlug(slug);
-  return { title: p?.name ?? "Not found" };
+type Props = { params: Promise<{ slug: string }> };
+export async function generateMetadata({ params }: Props) {
+  return { title: getPersonBySlug((await params).slug)?.person.name ?? "Not found" };
 }
 
-export default async function PersonPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const person = getPersonBySlug(slug);
-  if (!person) notFound();
+type Work = { item: Item; as: string | null };
 
-  const { name, photoPath, photoMatch, photoSource, acted, directed, collaborators } = person;
-  const all = [...directed, ...acted.filter((a) => !directed.some((d) => d.id === a.id))];
-  const rated = all.filter((m) => m.ratingValue !== null);
-  const avg = rated.length ? rated.reduce((s, m) => s + (m.ratingValue ?? 0), 0) / rated.length : null;
-  const roles = [person.isDirector && "Director", person.isActor && "Cast"].filter(Boolean).join(", ");
+export default async function PersonPage({ params }: Props) {
+  const data = getPersonBySlug((await params).slug);
+  if (!data) notFound();
+  const { person: p, directed, acted, wrote, alongside } = data;
+  const works = [...new Map([...directed, ...acted, ...wrote].map((w) => [w.item.id, w.item])).values()];
+  const done = works.filter((i) => i.state !== "next");
+  const mean = average(done.map((i) => i.rating));
+  const best = [...done].sort(byRating)[0];
+  const lines = getLines().filter((l) => l.saidBy === p.name || (wrote.length > 0 && l.source && wrote.some((w) => w.item.id === l.source!.id)));
+  const roles = listText([directed.length && "Director", acted.length && "actor", wrote.length && "author"].filter((r): r is string => !!r));
 
   return (
-    <article className="pb-10">
-      <nav className="pt-8">
-        <Link href="/people" className="label transition-colors hover:text-accent">
-          ← People
-        </Link>
-      </nav>
-
-      <header className="mt-6 flex flex-wrap items-end gap-6 border-b border-line pb-9 sm:gap-9">
-        <Avatar name={name} photoPath={photoPath} size={160} className="w-[120px] sm:w-[160px]" />
-        <div className="min-w-0 flex-1">
-          <h1 className="mt-2.5 display text-[clamp(2rem,6vw,3.75rem)] font-light leading-[0.98] tracking-[-0.02em] text-text">
-            {name}
-          </h1>
-          <p className="mt-4 text-[14px] text-dim">
-            {[
-              directed.length && `${pluralize(directed.length, "film")} directed`,
-              acted.length && `${pluralize(acted.length, "appearance")}`,
-              avg !== null && `${avg.toFixed(1)}/10 average`,
-            ]
-              .filter(Boolean)
-              .join(", ") ||
-              "Credited in the diary, but no film is linked to them yet."}
+    <article>
+      <CoverLight src={best?.cover ?? works[0]?.cover} />
+      <header className="flex flex-col gap-7 pt-8 sm:flex-row sm:items-center sm:gap-10 sm:pt-16">
+        <Face name={p.name} photo={p.photo} size={176} className="max-sm:!w-32" />
+        <div className="min-w-0">
+          <h1 className="title-hero">{p.name}</h1>
+          <p className="mt-4 max-w-[50ch] text-[1.0625rem] text-dim">
+            {roles && roles[0].toUpperCase() + roles.slice(1)}.{" "}
+            {done.length > 0 && <>{pluralize(done.length, "entry", "entries")} in the archive{mean !== null && <>, rated {mean.toFixed(1)} on average</>}.{" "}</>}
+            {p.saved > 0 && <>{p.saved} more saved for later.</>}
           </p>
-          {!photoPath && (
-            <p className="mt-3 text-[12px] text-faint">
-              No headshot in your assets folder for this name.
-            </p>
-          )}
-          {photoMatch === "fuzzy" && (
-            <p className="mt-3 text-[12px] text-accent">
-              Headshot matched from “{photoSource}”, the filename doesn’t match this name exactly.
-            </p>
-          )}
         </div>
       </header>
 
-      {directed.length > 0 && (
-        <Block note={pluralize(directed.length, "film")} title="Directed">
-          <Grid movies={directed} />
-        </Block>
-      )}
+      {works.length === 0 && <p className="mt-14 text-dim">Nothing in the archive is linked to them at the moment.</p>}
+      <Works title="Directed" works={directed} />
+      <Works title="Appeared in" works={acted} />
+      <Works title="Wrote" works={wrote} />
 
-      {acted.length > 0 && (
-        <Block note={pluralize(acted.length, "entry", "entries")} title="Appears in">
-          <Grid movies={acted} />
-        </Block>
-      )}
+      {lines.length > 0 && <Section title="Lines"><Lines lines={lines} /></Section>}
 
-      {collaborators.length > 0 && (
-        <Block note="Shares more than one entry" title="Seen alongside">
-          <ul className="grid grid-cols-3 gap-x-4 gap-y-7 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
-            {collaborators.map((c) => (
-              <li key={c.slug}>
-                <PersonChip
-                  name={c.name}
-                  slug={c.slug}
-                  photoPath={c.photoPath}
-                  role={`${c.shared} together`}
-                  size={96}
-                />
-              </li>
-            ))}
+      {alongside.length > 0 && (
+        <Section title="Often alongside">
+          <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+            {alongside.map((a) => <li key={a.slug}><PersonRow name={a.name} slug={a.slug} photo={a.photo} detail={`${a.shared} in common`} /></li>)}
           </ul>
-        </Block>
+        </Section>
       )}
     </article>
   );
 }
 
-function Grid({ movies }: { movies: MovieCardRow[] }) {
-  return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-      {movies.map((m, i) => (
-                <MovieCard key={m.id} movie={m} priority={i < 4} />
-      ))}
-    </div>
+/** Newest first, with what is still to see kept apart so it is not mistaken for seen. */
+function Works({ title, works }: { title: string; works: Work[] }) {
+  const done = works.filter((w) => w.item.state !== "next");
+  const later = works.filter((w) => w.item.state === "next");
+  if (!works.length) return null;
+  const wall = (list: Work[]) => (
+    <ul className="wall">{list.map((w) => <li key={w.item.id}><Card item={w.item} detail={[w.as ? `as ${w.as}` : null, w.as ? null : w.item.year].filter(Boolean).join("") || undefined} /></li>)}</ul>
   );
-}
-
-function Block({ note, title, children }: { note?: string; title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-16">
-      <div className="mb-6 border-b border-line pb-3.5">
-        <h2 className="display text-[26px]">{title}</h2>
-        {note && <p className="mt-1.5 text-[13px] text-faint">{note}</p>}
-      </div>
-      {children}
-    </section>
+    <Section title={title}>
+      {done.length > 0 && wall(done)}
+      {later.length > 0 && <><h3 className={`mb-4 text-dim ${done.length ? "mt-10" : ""}`}>Saved for later</h3>{wall(later)}</>}
+    </Section>
   );
 }

@@ -14,7 +14,7 @@
     "covers:books": "tsx scripts/fetch-book-covers.ts",
     "companies:games": "tsx scripts/fetch-game-companies.ts",
     "setup": "npm run db:migrate && npm run import",
-    "verify": "tsx scripts/verify.ts && tsx scripts/check-auth.ts && tsx scripts/check-routes.ts",
+    "verify": "tsx scripts/verify.ts && tsx scripts/check-auth.ts && tsx scripts/check-routes.ts && tsx scripts/check-contrast.ts",
     "seed": "tsx scripts/import-collection.ts",
     "clean": "node scripts/clean.mjs",
     "set-password": "tsx scripts/set-password.ts",

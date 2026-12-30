@@ -1,45 +1,58 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
 
-/**
- * A titled band of content.
- *
- * The heading stacks vertically. No small explainer floating in the opposite
- * corner, and no numbering: if the reader can count the sections, a number adds
- * nothing.
- */
-export function Section({
-  title,
-  note,
-  action,
-  children,
- className = "",
-}: {
+/** The top of a page: what it is, one sentence of what is in it, and what you can do here. */
+export function PageHeader({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <header data-fade className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5 pt-8 sm:pt-14">
+      <div className="min-w-0">
+        <h1 className="title-page">{title}</h1>
+        {children && <p className="mt-3 max-w-[60ch] text-dim">{children}</p>}
+      </div>
+      {action}
+    </header>
+  );
+}
+
+/** A titled band of content. */
+export function Section({ title, note, action, children, className = "mt-16" }: {
   title: string;
-  note?: string;
+  note?: ReactNode;
   action?: { href: string; label: string };
   children: ReactNode;
- className?: string;
+  className?: string;
 }) {
   return (
-    <section className={`mt-20 ${className}`}>
-      <div className="mb-6 flex items-end justify-between gap-4 border-b border-line pb-3.5">
-        <div>
-          <h2 className="display text-[26px] sm:text-[32px]">{title}</h2>
-          {note && <p className="mt-1.5 text-[13px] text-faint">{note}</p>}
-        </div>
-        {action && (
-          <Link
-            href={action.href}
- className="group inline-flex shrink-0 items-center gap-1.5 pb-1 text-[13px] text-dim transition-colors hover:text-accent"
-          >
-            {action.label}
-            <ArrowRight size={13} weight="bold" className="transition-transform group-hover:translate-x-0.5" />
-          </Link>
-        )}
+    <section className={className}>
+      <div className="mb-5 flex items-baseline justify-between gap-6">
+        <h2 className="title-section">
+          {title}
+          {note && <span className="meta ml-3 font-sans font-normal tracking-normal">{note}</span>}
+        </h2>
+        {action && <Link href={action.href} className="link meta shrink-0">{action.label}</Link>}
       </div>
       {children}
     </section>
+  );
+}
+
+/** Nothing here, and what to do about it. */
+export function Empty({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="panel mt-10 px-6 py-14 text-center">
+      <h2 className="title-section">{title}</h2>
+      <p className="mx-auto mt-2 max-w-[48ch] text-dim">{children}</p>
+      {action && <div className="mt-6">{action}</div>}
+    </div>
+  );
+}
+
+/** Shown when the database is empty. */
+export function EmptyArchive() {
+  return (
+    <Empty title="The archive is empty" action={<Link href="/add" className="btn btn-primary">Add the first entry</Link>}>
+      Add something you have watched, read or played, or run <code className="text-text">npm run setup</code> to load an
+      existing collection.
+    </Empty>
   );
 }

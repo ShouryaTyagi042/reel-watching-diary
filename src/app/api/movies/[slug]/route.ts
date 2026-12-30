@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { updateEntry, ValidationError, type EntryPatch } from "@/lib/mutations";
+import { deleteEntry, updateEntry, ValidationError, type EntryPatch } from "@/lib/mutations";
 import { EDITABLE_FIELDS } from "@/lib/entry";
+import { respond } from "@/lib/api";
 import { withAdmin } from "@/lib/auth";
 
 /** Edit an entry. Only the fields present in the body are touched. */
@@ -37,3 +38,7 @@ export const PATCH = withAdmin(async (req: Request, { params }: { params: Promis
     return NextResponse.json({ error: "The entry could not be saved." }, { status: 500 });
   }
 });
+
+/** Take a film or show out of the archive, with its visits and lines. */
+export const DELETE = withAdmin((_req: Request, { params }: { params: Promise<{ slug: string }> }) =>
+  respond(async () => deleteEntry("movies", (await params).slug)));

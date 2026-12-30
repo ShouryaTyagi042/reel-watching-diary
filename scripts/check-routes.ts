@@ -125,13 +125,13 @@ console.log("\nLocation privacy");
  * `npm run check:privacy`, which reads what the server actually sends.
  */
 
-// The card row is fetched by every page that lists a film. It used to select
-// the venue's lat/lng, which nothing rendered and every listing shipped.
-const queries = fs.readFileSync(path.join(process.cwd(), "src", "lib", "queries.ts"), "utf8");
-const cardCols = queries.slice(queries.indexOf("const cardColumns"), queries.indexOf("function cardQuery"));
-check("the card row selects no venue coordinates",
-  !/venues\.(lat|lng)/.test(cardCols),
-  "nothing renders them, and every film listing would carry them");
+// `Item` is what every listing is made of, and it is handed to client
+// components whole. Neither it nor the code that fills it may read a position.
+for (const file of ["items.ts", "kinds.ts", "search.ts"]) {
+  const src = fs.readFileSync(path.join(process.cwd(), "src", "lib", file), "utf8");
+  check(`lib/${file} never reads a position`, !/\b(lat|lng)\b/.test(src),
+    "every listing would carry it");
+}
 
 // Any lat/lng handed to a component must be decided by `admin`, either in the
 // attribute itself or in the conditional wrapping it.

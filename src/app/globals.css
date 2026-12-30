@@ -3,74 +3,55 @@
 /*
   Reel design tokens.
 
-  Direction: the projection booth. Monochrome neutrals carrying a single
-  saturated accent, the colour of a tungsten lamp burning through film. One
-  accent, locked across every surface. No second accent anywhere.
+  The room is dark and the artwork lights it. Neutrals are near-black with a
+  trace of warmth so covers sit in them without looking pasted on; one coral
+  accent marks what is yours (a rating, where you are, the next thing to press)
+  and is never decoration. Colour otherwise comes from the covers themselves,
+  through `CoverLight`.
 
-  Both themes are first-class. Every text tone clears WCAG AA (4.5:1) against
-  both the page and raised surfaces, verified numerically rather than by eye:
+  Dark is the default. Light is a choice the reader makes, and is remembered.
 
-              light           dark
-    text      18.07           17.88
-    dim        6.58            8.26
-    faint      4.94            5.69
-    accent     5.11            6.35
-    on-accent  5.29            6.39   (button label against the accent fill)
+  Every text colour clears 4.5 to 1 on every surface, in both themes.
+  `npm run verify` measures it.
 */
-
-/* ---------------------------------------------------------------- light -- */
 :root {
-  --bg: #fbfbfa;
-  --surface: #ffffff;
-  --surface-2: #f4f4f2;
-  --line: #e4e4e1;
-  --line-strong: #cdcdc8;
-  --text: #121214;
-  --dim: #5b5b58;
-  --faint: #6e6e6b;
-  --accent: #c9331a;
-  --accent-quiet: #f3ded9;
-  --on-accent: #ffffff;
-  --shadow: 220 5% 10%;
-
-  color-scheme: light;
-}
-
-/* ----------------------------------------------------------------- dark -- */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0b0b0c;
-    --surface: #141417;
-    --surface-2: #1b1b1f;
-    --line: #27272b;
-    --line-strong: #3b3b41;
-    --text: #f4f4f3;
-    --dim: #a8a8a6;
-    --faint: #8a8a88;
-    --accent: #ff5a3c;
-    --accent-quiet: #2a1310;
-    --on-accent: #160603;
-    --shadow: 0 0% 0%;
-
-    color-scheme: dark;
-  }
-}
-
-:root[data-theme="dark"] {
-  --bg: #0b0b0c;
-  --surface: #141417;
-  --surface-2: #1b1b1f;
-  --line: #27272b;
-  --line-strong: #3b3b41;
-  --text: #f4f4f3;
-  --dim: #a8a8a6;
-  --faint: #8a8a88;
-  --accent: #ff5a3c;
-  --accent-quiet: #2a1310;
-  --on-accent: #160603;
-  --shadow: 0 0% 0%;
+  --bg: #11100f;
+  --surface: #1a1817;
+  --surface-2: #242120;
+  --line: #2c2927;
+  --line-strong: #47423e;
+  --text: #f3efeb;
+  --dim: #b3aca5;
+  --faint: #918a83;
+  --accent: #ff6246;
+  --accent-quiet: #38201a;
+  --on-accent: #1a0703;
+  --ok: #8fc79a;
+  --danger: #ff8f8f;
+  --light-opacity: 0.38;
+  --lift: 0 18px 50px -12px rgb(0 0 0 / 0.7);
 
   color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #eceae7;
+  --line: #dedbd7;
+  --line-strong: #bab5af;
+  --text: #1b1918;
+  --dim: #57524d;
+  --faint: #6b665f;
+  --accent: #c2361c;
+  --accent-quiet: #f6ddd6;
+  --on-accent: #ffffff;
+  --ok: #2d6b3a;
+  --danger: #b3261e;
+  --light-opacity: 0.22;
+  --lift: 0 18px 50px -16px rgb(30 20 10 / 0.35);
+
+  color-scheme: light;
 }
 
 @theme inline {
@@ -85,97 +66,258 @@
   --color-accent: var(--accent);
   --color-accent-quiet: var(--accent-quiet);
   --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-danger: var(--danger);
 
+  /* Bricolage names things. Geist runs the interface. Newsreader is only ever
+     somebody's words: a line, a note, a summary. */
   --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --font-words: var(--font-newsreader), ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* A cover is a printed object: barely rounded. Things you press are softer. */
+  --radius-cover: 4px;
+  --radius-control: 8px;
+  --radius-panel: 14px;
 }
 
 /* --------------------------------------------------------------- base ---- */
-html {
-  scroll-behavior: smooth;
-}
-
+/* In a layer, so a component can still set its own focus style. */
+@layer base {
 body {
   background-color: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
-::selection {
-  background: var(--accent);
-  color: var(--on-accent);
+::selection { background: var(--accent); color: var(--on-accent); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+button:not(:disabled), summary, select { cursor: pointer; }
 }
 
-/* Focus is always visible, always in the accent. */
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+/* ---------------------------------------------------------- type --------- */
+/* Page title */
+@utility title-page {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  text-wrap: balance;
 }
-
-/*
-  Shape lock: everything is square. The single documented exception is a face,
-  which is a circle. No other radius appears anywhere in the project.
-*/
-
-/* ---------------------------------------------------------- utilities ---- */
-@utility label {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--faint);
+/* The name of one thing, on its own page */
+@utility title-hero {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(2.125rem, 1.35rem + 3.3vw, 4rem);
+  letter-spacing: -0.035em;
+  line-height: 1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
-
-@utility data {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
+/* Section heading */
+@utility title-section {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
-
-/* A poster or photo sits in a flat well, not on a floating card. */
-@utility well {
-  position: relative;
-  overflow: hidden;
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-/* Display type runs tight and heavy. Hierarchy comes from weight, not scale. */
 @utility display {
   font-family: var(--font-display);
   font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 0.95;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+/* Somebody's words */
+@utility words {
+  font-family: var(--font-words);
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+}
+/* Secondary text. Never smaller than 13px, never the only place a fact lives. */
+@utility meta {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--dim);
+}
+/* Names a field or a fact */
+@utility label {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--faint);
+}
+@utility data {
+  font-variant-numeric: tabular-nums;
 }
 
-/* --------------------------------------------------------------- motion -- */
-/*
-  Motion is choreographed in Motion (motion/react) inside client leaves.
-  CSS here covers only the first paint, before hydration.
-*/
-@keyframes reel-in {
-  from { opacity: 0; transform: translate3d(0, 12px, 0); }
-  to   { opacity: 1; transform: none; }
+/* ---------------------------------------------------------- controls ----- */
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--text);
+  transition: background-color 140ms, color 140ms, transform 140ms;
+  &:hover { background: var(--line-strong); }
+  &:active { transform: scale(0.98); }
+  &:disabled, &[aria-disabled="true"] { opacity: 0.45; pointer-events: none; }
 }
+@utility btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  &:hover { background: color-mix(in oklab, var(--accent) 86%, var(--text)); }
+}
+@utility btn-plain {
+  background: transparent;
+  color: var(--dim);
+  &:hover { background: var(--surface-2); color: var(--text); }
+}
+@utility btn-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-control);
+  color: var(--dim);
+  transition: background-color 140ms, color 140ms;
+  &:hover { background: var(--surface-2); color: var(--text); }
+}
+/* A choice among several, on or off */
+@utility chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+  min-height: 2.25rem;
+  padding: 0 0.8rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: var(--dim);
+  background: var(--surface);
+  transition: background-color 140ms, color 140ms;
+  &:hover { color: var(--text); background: var(--surface-2); }
+  &[aria-pressed="true"], &[aria-current="page"], &[aria-checked="true"] { background: var(--text); color: var(--bg); }
+}
+@utility field {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  /* Under 16px, iOS zooms the page when the field is focused. */
+  font-size: 1rem;
+  @media (min-width: 640px) { font-size: 0.9375rem; }
+  &::placeholder { color: var(--faint); }
+  &:hover { border-color: var(--line-strong); }
+  &:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 1px var(--accent); }
+}
+@utility link {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+  transition: color 140ms, text-decoration-color 140ms;
+  &:hover { color: var(--accent); text-decoration-color: currentColor; }
+}
+
+/* ---------------------------------------------------------- surfaces ----- */
+@utility panel {
+  background: var(--surface);
+  border-radius: var(--radius-panel);
+}
+/* Artwork sits in a flat well with a hairline, so a black poster keeps its edge. */
+@utility well {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-cover);
+  background: var(--surface-2);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 9%, transparent);
+    pointer-events: none;
+  }
+}
+/* A row that scrolls sideways, bleeding to the screen edge on a phone. */
+@utility rail {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 1rem;
+  margin-inline: -1rem;
+  padding-inline: 1rem;
+  & > * { scroll-snap-align: start; flex-shrink: 0; }
+  @media (min-width: 640px) { margin-inline: 0; padding-inline: 0; scroll-padding-left: 0; }
+  /* A mouse has no swipe, so give it a bar to hold when it is over the row. */
+  @media (hover: hover) {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+    padding-bottom: 0.625rem;
+    &:hover, &:focus-within { scrollbar-color: var(--line-strong) transparent; }
+  }
+}
+/* Poster walls. Three across on a phone: a shelf, not a feed. */
+@utility wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(28vw, 8.75rem), 1fr));
+  gap: 1.5rem 0.75rem;
+  @media (min-width: 640px) { gap: 2rem 1.25rem; }
+}
+
+/* ---------------------------------------------------------- dialogs ------ */
+dialog {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  color: var(--text);
+  background: var(--surface);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--lift), inset 0 0 0 1px var(--line);
+  max-height: min(88dvh, 52rem);
+  overscroll-behavior: contain;
+}
+dialog::backdrop { background: rgb(8 7 6 / 0.66); }
+dialog[open] { animation: arrive 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+/* On a phone a dialog comes up from the bottom, under the thumb. */
+@media (max-width: 639px) {
+  dialog.sheet {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+html:has(dialog[open]) { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   *, *::before, *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
-  }
-}
-
-/* Theme swaps should not flash a cross-fade on every element. */
-@media (prefers-reduced-motion: no-preference) {
-  body {
-    transition: background-color 220ms ease, color 220ms ease;
   }
 }
 

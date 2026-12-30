@@ -69,9 +69,8 @@ static files exactly as the Dockerfile does.
 ## What is not solved yet
 
 Uploads. A poster or photograph added through a deployed site would be written
-into `public/`, which Next reads once at startup, so it would 404 until a
-restart and disappear on the next deploy — while the database row kept pointing
-at it. Phase one avoids this entirely by making the site read only. Phase two
-needs the assets on a mounted volume and served through a route handler, and
+into `public/` inside the container, so it would disappear on the next deploy
+while the database row kept pointing at it. Phase one avoids this entirely by
+making the site read only. Phase two needs the assets on a mounted volume, and
 `sharp` promoted to a real dependency so photographs keep being stripped of
 their GPS.

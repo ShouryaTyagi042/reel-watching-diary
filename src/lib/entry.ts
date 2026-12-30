@@ -6,7 +6,7 @@
  * importer. One implementation, so the two can never drift.
  */
 import crypto from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as s from "@/db/schema";
 import { slugify } from "./import-format";
@@ -24,7 +24,7 @@ export class ValidationError extends Error {
 /* ------------------------------------------------------------------ shared */
 
 /** Ids for app-created rows are prefixed so they can never look like a record id. */
-const appId = () => `app_${crypto.randomBytes(12).toString("hex")}`;
+export const appId = () => `app_${crypto.randomBytes(12).toString("hex")}`;
 
 /** Find a free slug, suffixing only if the natural one is taken. */
 function uniqueSlug(db: DiaryDb, base: string): string {
@@ -81,11 +81,14 @@ export interface NewEntryInput {
   rating?: string | number | null;
   seriesName?: string | null;
   watchedInTheatre?: boolean;
+  /** The day it was watched. Blank means only the logging date is known. */
   watchedOn?: string | null;
   genres?: string[];
   cast?: string[];
   directors?: string[];
   notes?: string | null;
+  /** A line worth keeping from it. */
+  line?: string | null;
 }
 
 const FORMATS = ["Movie", "TV Show"];
@@ -96,8 +99,51 @@ export function toRatingString(value: number): string {
   return `${value}/10`;
 }
 
+const blank = (v: unknown) => v === undefined || v === null || `${v}`.trim() === "";
+
+/** Today on this machine's calendar, as YYYY-MM-DD. */
+export function localToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Read a calendar day. Blank means unknown, which is not the same as today. */
+export function readDay(input: string | null | undefined): string | null {
+  if (blank(input)) return null;
+  const day = `${input}`.trim().slice(0, 10);
+  const d = new Date(`${day}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== day) {
+    throw new ValidationError("That date could not be read.");
+  }
+  return day;
+}
+
+export function readTitle(input: string | null | undefined): string {
+  const title = (input ?? "").trim();
+  if (!title) throw new ValidationError("A title is required.");
+  if (title.length > 300) throw new ValidationError("That title is too long (300 characters max).");
+  return title;
+}
+
+export function readInt(
+  input: string | number | null | undefined, name: string, min: number, max: number,
+): number | null {
+  if (blank(input)) return null;
+  const n = Number(input);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    throw new ValidationError(`${name} must be a whole number between ${min} and ${max}.`);
+  }
+  return n;
+}
+
+export function readText(input: string | null | undefined, name: string, max: number): string | null {
+  const text = (input ?? "").trim();
+  if (text.length > max) throw new ValidationError(`${name} is too long (${max.toLocaleString("en-GB")} characters max).`);
+  return text || null;
+}
+
 /** Parse and validate a rating from a form or the CLI. Blank means unrated. */
-function readRating(input: string | number | null | undefined): number | null {
+export function readRating(input: string | number | null | undefined): number | null {
   if (input === undefined || input === null || `${input}`.trim() === "") return null;
   const value = Number(input);
   if (!Number.isInteger(value) || value < 1 || value > 10) {
@@ -107,9 +153,7 @@ function readRating(input: string | number | null | undefined): number | null {
 }
 
 export function createEntry(db: DiaryDb, input: NewEntryInput) {
-  const title = (input.title ?? "").trim();
-  if (!title) throw new ValidationError("A title is required.");
-  if (title.length > 300) throw new ValidationError("That title is too long (300 characters max).");
+  const title = readTitle(input.title);
 
   const format = input.format?.trim() || null;
   if (format && !FORMATS.includes(format)) {
@@ -131,12 +175,9 @@ export function createEntry(db: DiaryDb, input: NewEntryInput) {
   const ratingValue = readRating(input.rating);
   const ratingRaw = ratingValue === null ? null : toRatingString(ratingValue);
 
-  let watchedOn: string | null = null;
-  if (input.watchedOn?.trim()) {
-    const d = new Date(input.watchedOn);
-    if (Number.isNaN(d.getTime())) throw new ValidationError("That date could not be read.");
-    watchedOn = d.toISOString();
-  }
+  // Something still to watch has no date it was watched on.
+  const watchedOn = status === "To Watch" ? null : readDay(input.watchedOn);
+  const notes = readText(input.notes, "The note", 20_000);
 
   const id = appId();
   const slug = uniqueSlug(db, title);
@@ -153,7 +194,9 @@ export function createEntry(db: DiaryDb, input: NewEntryInput) {
     ratingRaw,
     ratingValue,
     watchedInTheatre: !!input.watchedInTheatre,
-    createdTime: watchedOn ?? new Date().toISOString(),
+    createdTime: new Date().toISOString(),
+    watchedOn,
+    notes,
     coverRaw: null,
     coverKind: null,
     posterPath: null,
@@ -188,10 +231,10 @@ export function createEntry(db: DiaryDb, input: NewEntryInput) {
     }).onConflictDoNothing().run();
   }
 
-  if (input.notes?.trim()) {
+  if (input.line?.trim()) {
     db.insert(s.quotes).values({
-      id: synthId("quote", `${id}:${input.notes.trim()}`),
-      text: input.notes.trim(),
+      id: synthId("quote", `${id}:${input.line.trim()}`),
+      text: input.line.trim(),
       saidBy: null,
       favorite: false,
       createdTime: new Date().toISOString(),
@@ -237,7 +280,7 @@ function dedupeCast(values: string[] | undefined): CastEntry[] {
   return out;
 }
 
-function dedupe(values: string[] | undefined): string[] {
+export function dedupe(values: string[] | undefined): string[] {
   const seen = new Set<string>();
   return (values ?? [])
     .map((v) => v.trim())
@@ -269,13 +312,14 @@ export interface EntryPatch {
   genres?: string[];
   cast?: string[];
   directors?: string[];
+  notes?: string | null;
 }
 
 /** Every editable field, in the order the form presents them. */
 export const EDITABLE_FIELDS = [
   "title", "year", "format", "status", "rating",
   "seriesName", "watchedInTheatre", "watchedOn",
-  "genres", "cast", "directors",
+  "genres", "cast", "directors", "notes",
 ] as const;
 
 export type EditableField = (typeof EDITABLE_FIELDS)[number];
@@ -302,9 +346,7 @@ export function updateEntry(db: DiaryDb, slug: string, patch: EntryPatch) {
   };
 
   if (patch.title !== undefined) {
-    const title = patch.title.trim();
-    if (!title) throw new ValidationError("A title is required.");
-    if (title.length > 300) throw new ValidationError("That title is too long (300 characters max).");
+    const title = readTitle(patch.title);
     if (title !== movie.title) {
       set.title = title;
       set.titleRaw = title;
@@ -352,18 +394,18 @@ export function updateEntry(db: DiaryDb, slug: string, patch: EntryPatch) {
     note("seriesName", patch.seriesName?.trim() || null, movie.seriesName);
   }
 
-  if (patch.watchedOn !== undefined) {
-    let iso: string | null = null;
-    if (patch.watchedOn?.trim()) {
-      const d = new Date(patch.watchedOn);
-      if (Number.isNaN(d.getTime())) throw new ValidationError("That date could not be read.");
-      iso = d.toISOString();
-    }
-    if (iso !== movie.createdTime) {
-      set.createdTime = iso;
-      changed.push("watchedOn");
-    }
+  if (patch.notes !== undefined) {
+    note("notes", readText(patch.notes, "The note", 20_000), movie.notes);
   }
+
+  // Finishing something without saying when means now. That is the common case,
+  // a film coming off the watchlist, and it used to keep the date it was added.
+  const finishing = set.status === "Watched" && patch.watchedOn === undefined && !movie.watchedOn;
+  if (patch.watchedOn !== undefined || finishing) {
+    note("watchedOn", finishing ? localToday() : readDay(patch.watchedOn), movie.watchedOn);
+  }
+  // Back on the watchlist, it has not been watched.
+  if (set.status === "To Watch" && movie.watchedOn) set.watchedOn = null;
 
   /* --- relations are replaced wholesale when supplied --- */
   const relationChanged = (
@@ -445,12 +487,20 @@ export function updateEntry(db: DiaryDb, slug: string, patch: EntryPatch) {
         id: synthId("visit", movie.id),
         movieId: movie.id,
         venueId: null,
-        visitedAt: (set.createdTime as string | undefined) ?? movie.createdTime,
+        visitedAt: (set.watchedOn as string | null | undefined) ?? movie.watchedOn ?? movie.createdTime,
         visitedAtSource: "manual-entry",
       }).onConflictDoNothing().run();
     } else {
       db.delete(s.cinemaVisits).where(eq(s.cinemaVisits.movieId, movie.id)).run();
     }
+  }
+
+  // A visit follows the day given for it, unless a photo already fixed the time.
+  if (set.watchedOn !== undefined) {
+    db.update(s.cinemaVisits)
+      .set({ visitedAt: (set.watchedOn as string | null) ?? movie.createdTime })
+      .where(and(eq(s.cinemaVisits.movieId, movie.id), ne(s.cinemaVisits.visitedAtSource, "photo-exif")))
+      .run();
   }
 
   // Relation-only edits (cast, genres, directors) touch no other column, but they

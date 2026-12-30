@@ -6,4 +6,4 @@ import { openDb } from "../src/db/connect";
 const { sqlite, db } = openDb();
 migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
 sqlite.close();
-console.log("✔ migrations applied → data/diary.db");
+console.log("✔ migrations applied → " + (process.env.DIARY_DB ?? "data/diary.db"));

@@ -1,8 +1,11 @@
-# Reel, a watching diary
+# Reel
 
-A personal diary of the films and shows you have watched, and the cinemas you
-saw them in. Standalone: the SQLite database is the source of truth, and nothing
-overwrites it.
+A personal archive of everything watched, read, played and found worth
+remembering: films, shows, books, games, articles, the lines worth keeping from
+them, and the cinemas they were seen in. Standalone: the SQLite database is the
+source of truth, and nothing overwrites it.
+
+[docs/REDESIGN.md](docs/REDESIGN.md) explains how the product is organised and why.
 
 The interesting part is the cinemas. An entry records *that* you were in a
 cinema, not which one, but the photos you took there carry GPS. Upload one and
@@ -11,7 +14,9 @@ venue arrives unnamed, as a fix on the earth, and you name it.
 
 ## Getting data in
 
-**Add an entry** at `/add`. Title is the only required field.
+**Add an entry** at `/add`: a film, show, book, game or article. Title is the
+only required field. Pressing `n` anywhere opens it, and so does searching for
+something that is not there yet.
 
 **Add one by name** with facts resolved from Wikipedia and Wikidata rather than
 typed from memory:
@@ -60,13 +65,13 @@ a page at `/games/companies/<slug>` listing their games. For new games:
 npm run companies:games && npm run import
 ```
 
-Games and books both carry `genres` in their seed file. Each genre has a page at
-`/games/genres/<slug>` or `/books/genres/<slug>`.
+Games and books both carry `genres` in their seed file. A genre has one page,
+`/genres/<slug>`, whatever carries it. The old per-shelf addresses redirect there.
 
 ## Books
 
 A third shelf at `/books` for books read: status, rating, author, summary and
-reading notes, with a page per author at `/books/authors/<slug>`. It is seeded
+reading notes. Authors are people like any other, at `/people/<slug>`. It is seeded
 from `../d/Books/books.json`, a snapshot of the books in the Notion Books Diary,
 by `npm run import` (additive, like films).
 
@@ -86,13 +91,26 @@ from `../d/Articles/articles.json` by `npm run import` (additive, like films).
 
 ## Editing
 
-Every field on an entry is editable in place from its page: title, release year,
-format, status, rating, genres, cast, director, series, the logged date, and
-whether it was watched in a cinema. Photos from a screening are uploaded there
-too, and their GPS is what places the venue.
+Signed in, every entry has **Edit** for all of its fields and **Update** for the
+common ones: status, rating, date, hours played, page reached. The same dialog is
+on every cover, so something can come off the watchlist without leaving it.
+
+- Marking something finished dates it today unless you say otherwise. Clear the
+  date if you do not remember it.
+- **Watched again** records another viewing, with its own date, cinema and note.
+  It appears in the diary and counts as a visit to that cinema.
+- Lines can be added from any entry or from `/quotes`.
+- Photos from a screening are uploaded on the film's page, and their GPS is what
+  places the cinema.
 
 Because the database is the source of truth, a saved edit is simply the record
 now. Re-running the seed will not revert it.
+
+| Key | Does |
+|---|---|
+| `Cmd+K` or `/` | Search everything |
+| `n` | Add an entry (signed in) |
+| Arrow keys | Move around a wall of covers |
 
 ---
 
@@ -114,7 +132,8 @@ npm run dev            # http://localhost:3000
 | `npm run import` / `npm run seed` | Seed from an exported collection. Additive; never overwrites |
 | `npm run setup` | `db:migrate` then `import` |
 | `npm run db:reset` | Delete the database and re-migrate (then run `import`) |
-| `npm run verify` | Check the database is internally consistent and every file it points at exists |
+| `npm run verify` | Check the database, sign-in, route guards and colour contrast |
+| `npm run check:privacy` | Ask a running server for every page as a stranger, and look for locations |
 | `npm run dev` | Development server |
 | `npm run build` | Production build |
 | `npm start` | Serve the production build |
@@ -131,7 +150,7 @@ npm run import -- --json          # machine-readable report
 
 ## Database schema
 
-SQLite via Drizzle ORM (`src/db/schema.ts`). Thirteen tables. Imported records
+SQLite via Drizzle ORM (`src/db/schema.ts`). Imported records
 keep their source page id so re-importing updates rows rather than duplicating
 them; entries added in the app get an `app_…` id and an `origin` of `"app"`.
 
@@ -141,7 +160,11 @@ them; entries added in the app get an `app_…` id and an `origin` of `"app"`.
 | `genres` + `movie_genres` | The Genres database and its relation |
 | `actors` + `movie_actors` | The Casts database; `position` keeps billing order. `photo_match` / `photo_source` record which headshot was attached and how. |
 | `directors` + `movie_directors` | The Director database, same headshot columns |
-| `quotes` | The Quotes database, linked to its movie |
+| `quotes` | Lines, each linked to the film, book, game or article it came from |
+| `rewatches` | Every viewing after the first: date, cinema, note |
+| `books`, `book_authors`, `authors` | The book shelf |
+| `games`, `game_companies`, `companies` | The game shelf, with developers and publishers |
+| `articles` | The article shelf |
 | `movie_shots` | Each "Movie Shots" photo, with its EXIF timestamp, GPS and camera |
 | `venues` | Cinemas, derived from photo GPS. `name` is yours to set. |
 | `cinema_visits` | One row per record with `Theatre = Yes` |
@@ -195,11 +218,11 @@ tables. **Quotes** → `quotes` (`Quote`, `Said by`, `Favorite`, `Created time`)
 
 ### A note on dates
 
-Seeded records carry only the date their entry was created in the source tool,
-which is when it was written rather than when it was watched. The UI labels that
-"Logged". The exception is a cinema visit with a photo attached: the photo's own
-timestamp is when you were in the room, and that is what the cinema pages show.
-
+Seeded records carry only the date their entry was created, which is when it was
+written down rather than when it was watched. `movies.watched_on` (and
+`finished_on` on the shelves) holds the real day when it is known. The interface
+says "Logged" when it is not, and the diary folds a day of bulk cataloguing into
+one line rather than showing forty films in an evening.
 
 ## Thumbnail matching
 
@@ -235,10 +258,9 @@ reported, never attached to the wrong face).
 `npm run verify` asserts that every file in those folders is either attached to
 somebody or reported as unmatched, so a headshot can never go missing quietly.
 
-People appear on **/people** (grouped by directors, recurring faces, single
-credits, and the handful in the Casts database with no film linked), on
-**/people/[slug]** with everything they are credited on and who they appear
-alongside, and as a **Credits** row on every movie page.
+People appear on **/people** (by role, the most often met first), on
+**/people/[slug]** with everything they directed, appeared in or wrote and who
+they turn up alongside, and in the cast on every film page.
 
 ---
 
@@ -263,7 +285,7 @@ name one on its cinema page; the name is stored on the venue row and the
 importer never overwrites it on subsequent runs.
 
 Records with `Theatre = Yes` but no geotagged photo are still counted as visits
-and grouped under **"Cinema not identified"** rather than being attached to a
+and grouped under **"Somewhere else"** rather than being attached to a
 guessed venue.
 
 ---
@@ -296,68 +318,31 @@ Nothing is deleted, merged, re-dated or re-rated.
 
 ```
 src/
-├── app/            Pages (Next.js App Router) — UI only
-│   ├── page.tsx              Diary / dashboard
-│   ├── library/              Grid, search, filters, sort, pagination
-│   ├── movies/[slug]/        Movie detail
-│   ├── cinemas/              Cinema list + [slug] detail
-│   ├── people/               Cast & directors index + [slug] detail
-│   ├── add/                  Add an entry
-│   └── api/movies/           POST create entry, POST [slug]/poster upload
-│   ├── quotes/               Saved lines
-│   ├── data-health/          The import audit
-│   └── api/venues/[id]/      PATCH — name a cinema
-├── components/     Presentational components
-├── db/
-│   ├── schema.ts             The schema, annotated against the source format
-│   ├── client.ts             Connection for the app (server-only)
-│   └── connect.ts            Connection for the CLI scripts
+├── app/            Pages (Next.js App Router) and the write routes under api/
+├── components/     Shell (search, logging), Card/Cover, Detail, Diary, forms
+├── db/             Schema and connections
 └── lib/
-    ├── notion.ts             Parsing the export (CSV, relations, stars, dates)
-    ├── assets.ts             Poster / headshot matching
-    ├── geo.ts                Venue clustering from GPS
-    ├── queries.ts            Every read the UI makes
-    └── format.ts             Display helpers
-scripts/
-├── migrate.ts      Apply migrations
-├── import-notion.ts  The import pipeline
-└── verify.ts       Assert the database matches the export
+    ├── kinds.ts      The one shape everything shares (`Item`) and each kind's words
+    ├── items.ts      Reads the whole archive into `Item`s; the diary; cinema visits
+    ├── queries.ts    Single entries, people, companies, cinemas, lines
+    ├── library.ts    Filtering and sorting from a query string
+    ├── watchlist.ts  What could come next, in series order
+    ├── search.ts     The search behind Cmd+K
+    ├── entry.ts      Creating and editing films and shows (shared with the scripts)
+    ├── shelf.ts      Creating and editing books, games and articles
+    └── mutations.ts  Every write the app makes
 ```
 
-Pages never touch SQL: `queries.ts` owns every read and `mutations.ts` every
-write. The importer shares neither, so the three paths stay independent.
+Pages never touch SQL: `items.ts` and `queries.ts` own every read and
+`mutations.ts` every write. Every mutating route is wrapped in `withAdmin`, and
+`npm run check:routes` fails if one is not.
 
-`thumbnail-name.ts` is deliberately dependency-free — the server uses it to name
-an uploaded file and the client uses it to show where that file will land, from
-one implementation, so the two can never drift.
-
-### Accessibility
-
-The text ramp is spaced by measured contrast rather than by eye — every text
-tone clears WCAG AA (4.5:1) against both surface colours, because the recessed
-tones carry real content (section labels, coordinates, dates) rather than
-decoration:
-
-| Token | on `ink` | on `velvet` |
-|---|---|---|
-| `paper` | 15.97 | 14.54 |
-| `dim` | 7.60 | 6.92 |
-| `faint` | 5.04 | 4.58 |
-| `sconce` | 9.56 | 8.71 |
-| `rose` | 5.30 | 4.82 |
-| `screen` | 10.56 | 9.62 |
-
-Ratings are announced as text (`Rated 9 out of 10`) with the star glyphs marked
-`aria-hidden`, so the unfilled half of the meter is a visual track rather than
-information. Each page has exactly one `h1`, every image carries alt text, focus
-is visible in the house-light amber, there is a skip link, and
-`prefers-reduced-motion` disables the poster-grid stagger and hover transitions.
+Positions never leave the server for a visitor. An unnamed cinema's address
+contains its coordinates, so visitors are not shown that it exists.
 
 ### Rendering
 
-Everything renders on demand (`dynamic = "force-dynamic"` in the root layout) so
-a re-import or a renamed cinema shows up immediately without a rebuild. There is
-deliberately no root `loading.tsx`: reads are synchronous SQLite, and a root
-Suspense boundary would swallow the 404 status on unknown movie and cinema URLs.
-Skeletons live on `/library` and `/cinemas`, where filtering and navigation are
-the only places a transition is perceptible.
+Everything renders on demand (`dynamic = "force-dynamic"` in the root layout), so
+a change shows immediately without a rebuild. There is deliberately no root
+`loading.tsx`: a root Suspense boundary would swallow the 404 status on unknown
+addresses.

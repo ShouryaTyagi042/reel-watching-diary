@@ -12,6 +12,7 @@ tsconfig.tsbuildinfo
 data/*.db
 data/*.db-shm
 data/*.db-wal
+data/backups/
 public/posters/*
 public/shots/*
 public/people/*

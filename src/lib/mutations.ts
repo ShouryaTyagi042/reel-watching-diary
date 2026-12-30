@@ -13,18 +13,22 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import * as s from "@/db/schema";
 import {
+  appId,
   createEntry as createEntryIn,
+  readDay,
+  readText,
   updateEntry as updateEntryIn,
   ValidationError,
   type NewEntryInput,
   type EntryPatch,
   type EditableField,
 } from "./entry";
+import { createShelfEntry, updateShelfEntry, type Shelf, type ShelfInput } from "./shelf";
 import { copyAsset } from "./assets";
 import crypto from "node:crypto";
 import exifr from "exifr";
 import {
-  THUMBS_DIR, SHOTS_DIR, PUBLIC_DIR, ALLOWED_IMAGE_TYPES, MAX_UPLOAD_BYTES, thumbnailBaseName,
+  THUMBS_DIR, BOOK_COVERS_DIR, GAME_COVERS_DIR, SHOTS_DIR, PUBLIC_DIR, ALLOWED_IMAGE_TYPES, MAX_UPLOAD_BYTES, thumbnailBaseName,
 } from "./paths";
 import { resolveVenue, recentreVenue, pruneEmptyVenues, createNamedVenue } from "./venues";
 import { slugify } from "./import-format";
@@ -35,16 +39,158 @@ export type { NewEntryInput, EntryPatch, EditableField };
 
 /** Create an entry using the app's database handle. */
 export function createEntry(input: NewEntryInput) {
-  return createEntryIn(db, input);
+  return db.transaction(() => createEntryIn(db, input));
 }
 
 /** Edit an existing entry. Changed fields are marked so imports leave them alone. */
 export function updateEntry(slug: string, patch: EntryPatch) {
-  return updateEntryIn(db, slug, patch);
+  return db.transaction(() => updateEntryIn(db, slug, patch));
 }
 
+/** Add a book, a game or an article. */
+export function createOnShelf(shelf: Shelf, input: ShelfInput) {
+  return db.transaction(() => createShelfEntry(db, shelf, input));
+}
+
+export function updateOnShelf(shelf: Shelf, slug: string, input: ShelfInput) {
+  return db.transaction(() => updateShelfEntry(db, shelf, slug, input));
+}
+
+/* ----------------------------------------------------------------- remove */
+
+const SHELF_TABLES = { books: s.books, games: s.games, articles: s.articles } as const;
+
+/**
+ * Take something out of the archive, with its credits, visits and lines.
+ *
+ * Artwork and photos stay on disk. The database row is recoverable from a
+ * backup; a deleted original is not, and the files are the owner's own.
+ */
+export function deleteEntry(where: "movies" | Shelf, slug: string) {
+  return db.transaction(() => {
+    const t = (where === "movies" ? s.movies : SHELF_TABLES[where]) as typeof s.movies;
+    const row = db.select({ id: t.id, title: t.title }).from(t).where(eq(t.slug, slug)).get();
+    if (!row) throw new ValidationError("No entry with that address.");
+    db.delete(t).where(eq(t.id, row.id)).run();
+    if (where === "movies") pruneEmptyVenues(db);
+    return { removed: row.title };
+  });
+}
+
+/* -------------------------------------------------------------- rewatches */
+
+export interface RewatchInput {
+  watchedOn?: string | null;
+  inCinema?: boolean;
+  venueId?: string | null;
+  note?: string | null;
+}
+
+/** Record watching something again. The first viewing is the entry itself. */
+export function addRewatch(movieSlug: string, input: RewatchInput) {
+  const movie = db.select().from(s.movies).where(eq(s.movies.slug, movieSlug)).get();
+  if (!movie) throw new ValidationError("No entry with that address.");
+  if (movie.status === "To Watch") throw new ValidationError("This has not been watched yet. Mark it as watched first.");
+  const watchedOn = readDay(input.watchedOn);
+  if (!watchedOn) throw new ValidationError("Say which day it was watched again.");
+  if (input.venueId && !db.select().from(s.venues).where(eq(s.venues.id, input.venueId)).get()) {
+    throw new ValidationError("No cinema with that id.");
+  }
+  const now = new Date().toISOString();
+  return db.transaction(() => {
+    const id = appId();
+    db.insert(s.rewatches).values({
+      id, movieId: movie.id, watchedOn, inCinema: !!(input.inCinema || input.venueId),
+      venueId: input.venueId || null, note: readText(input.note, "The note", 5_000), createdTime: now,
+    }).run();
+    db.update(s.movies).set({ updatedAt: now }).where(eq(s.movies.id, movie.id)).run();
+    return { id };
+  });
+}
+
+export function removeRewatch(id: string) {
+  const { changes } = db.delete(s.rewatches).where(eq(s.rewatches.id, id)).run();
+  if (!changes) throw new ValidationError("No viewing with that id.");
+  pruneEmptyVenues(db);
+  return { removed: id };
+}
+
+/* ------------------------------------------------------------------ lines */
+
+export interface LineInput {
+  text?: string;
+  saidBy?: string | null;
+  note?: string | null;
+  favorite?: boolean;
+  /** What it came from. */
+  source?: { kind: string; slug: string } | null;
+}
+
+/** Which column points at a work, and which work it is. */
+function lineSource(source: LineInput["source"]) {
+  const none = { movieId: null, bookId: null, gameId: null, articleId: null };
+  if (!source) return none;
+  const [table, column] = {
+    book: [s.books, "bookId"], game: [s.games, "gameId"], article: [s.articles, "articleId"],
+    film: [s.movies, "movieId"], show: [s.movies, "movieId"],
+  }[source.kind] as [typeof s.movies, keyof typeof none] | undefined ?? [];
+  const row = table && db.select({ id: table.id }).from(table).where(eq(table.slug, `${source.slug}`)).get();
+  if (!row || !column) throw new ValidationError("That source is not in the archive.");
+  return { ...none, [column]: row.id };
+}
+
+function lineText(text: string | undefined): string {
+  const t = readText(text, "The line", 2_000);
+  if (!t) throw new ValidationError("Write the line first.");
+  return t;
+}
+
+export function addLine(input: LineInput) {
+  const id = appId();
+  db.insert(s.quotes).values({
+    id, text: lineText(input.text), saidBy: readText(input.saidBy, "The speaker", 200),
+    note: readText(input.note, "The note", 2_000), favorite: !!input.favorite,
+    createdTime: new Date().toISOString(), ...lineSource(input.source),
+  }).run();
+  return { id };
+}
+
+export function updateLine(id: string, input: LineInput) {
+  const { changes } = db.update(s.quotes).set({
+    ...(input.text !== undefined && { text: lineText(input.text) }),
+    ...(input.saidBy !== undefined && { saidBy: readText(input.saidBy, "The speaker", 200) }),
+    ...(input.note !== undefined && { note: readText(input.note, "The note", 2_000) }),
+    ...(input.favorite !== undefined && { favorite: !!input.favorite }),
+    ...(input.source !== undefined && lineSource(input.source)),
+    // Naming the row's own id keeps an empty patch a valid statement.
+    id,
+  }).where(eq(s.quotes.id, id)).run();
+  if (!changes) throw new ValidationError("No line with that id.");
+  return { id };
+}
+
+export function deleteLine(id: string) {
+  const { changes } = db.delete(s.quotes).where(eq(s.quotes.id, id)).run();
+  if (!changes) throw new ValidationError("No line with that id.");
+  return { removed: id };
+}
 
 /* --------------------------------------------------------- save thumbnail */
+
+/** The extension an upload is stored with. Refuses anything that is not an image of a sensible size. */
+function imageExtension(file: File): string {
+  const ext = ALLOWED_IMAGE_TYPES[file.type];
+  if (!ext) {
+    throw new ValidationError(
+      `That file is a ${file.type || "unknown type"}. Use a JPEG, PNG, WebP, AVIF or GIF.`,
+    );
+  }
+  if (file.size === 0) throw new ValidationError("That file is empty.");
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new ValidationError(`That image is ${(file.size / 1024 / 1024).toFixed(1)} MB. The limit is 8 MB.`);
+  }
+  return ext;
+}
 
 export interface SavedThumbnail {
   fileName: string;
@@ -66,16 +212,7 @@ export async function saveThumbnail(movieSlug: string, file: File): Promise<Save
   const movie = db.select().from(s.movies).where(eq(s.movies.slug, movieSlug)).get();
   if (!movie) throw new ValidationError("No entry with that address.");
 
-  const ext = ALLOWED_IMAGE_TYPES[file.type];
-  if (!ext) {
-    throw new ValidationError(
-      `That file is a ${file.type || "unknown type"}. Use a JPEG, PNG, WebP, AVIF or GIF.`,
-    );
-  }
-  if (file.size === 0) throw new ValidationError("That file is empty.");
-  if (file.size > MAX_UPLOAD_BYTES) {
-    throw new ValidationError(`That image is ${(file.size / 1024 / 1024).toFixed(1)} MB. The limit is 8 MB.`);
-  }
+  const ext = imageExtension(file);
 
   // The name is derived from the title, never from the uploaded filename, so a
   // crafted name cannot escape the thumbnails folder.
@@ -111,13 +248,29 @@ export async function saveThumbnail(movieSlug: string, file: File): Promise<Save
   return { fileName, savedTo: dest, posterPath, replaced };
 }
 
-/** Entries with no artwork — used to prompt for uploads. */
-export function countMissingPosters(): number {
-  return db
-    .select({ n: sql<number>`count(*)` })
-    .from(s.movies)
-    .where(sql`${s.movies.posterPath} IS NULL AND ${s.movies.posterUrl} IS NULL`)
-    .get()?.n ?? 0;
+/** Save a cover for a book or a game, into the folder its importer also reads. */
+export async function saveCover(shelf: Shelf, slug: string, file: File) {
+  if (shelf === "articles") throw new ValidationError("Articles have no artwork.");
+  const t = SHELF_TABLES[shelf] as typeof s.books;
+  const row = db.select().from(t).where(eq(t.slug, slug)).get();
+  if (!row) throw new ValidationError("No entry with that address.");
+  const ext = imageExtension(file);
+
+  const dir = shelf === "books" ? BOOK_COVERS_DIR : GAME_COVERS_DIR;
+  fs.mkdirSync(dir, { recursive: true });
+  const fileName = `${row.slug}${ext}`;
+  const dest = path.join(dir, fileName);
+  if (path.dirname(path.resolve(dest)) !== path.resolve(dir)) {
+    throw new ValidationError("Refusing to write outside the covers folder.");
+  }
+  for (const other of Object.values(ALLOWED_IMAGE_TYPES)) {
+    const stale = path.join(dir, `${row.slug}${other}`);
+    if (other !== ext && fs.existsSync(stale)) fs.rmSync(stale);
+  }
+  fs.writeFileSync(dest, Buffer.from(await file.arrayBuffer()));
+  const posterPath = `/${shelf}/${copyAsset(dest, path.join(PUBLIC_DIR, shelf), row.slug)}`;
+  db.update(t).set({ coverPath: posterPath, coverSource: fileName }).where(eq(t.id, row.id)).run();
+  return { fileName, posterPath };
 }
 
 /* ------------------------------------------------------------ cinema pics */
@@ -147,16 +300,7 @@ export async function saveShot(movieSlug: string, file: File): Promise<SavedShot
   const movie = db.select().from(s.movies).where(eq(s.movies.slug, movieSlug)).get();
   if (!movie) throw new ValidationError("No entry with that address.");
 
-  const ext = ALLOWED_IMAGE_TYPES[file.type];
-  if (!ext) {
-    throw new ValidationError(
-      `That file is a ${file.type || "unknown type"}. Use a JPEG, PNG, WebP, AVIF or GIF.`,
-    );
-  }
-  if (file.size === 0) throw new ValidationError("That file is empty.");
-  if (file.size > MAX_UPLOAD_BYTES) {
-    throw new ValidationError(`That image is ${(file.size / 1024 / 1024).toFixed(1)} MB. The limit is 8 MB.`);
-  }
+  const ext = imageExtension(file);
 
   const bytes = Buffer.from(await file.arrayBuffer());
 
@@ -376,7 +520,7 @@ export function setVisitVenue(
       id: visitId,
       movieId: movie.id,
       venueId,
-      visitedAt: movie.createdTime,
+      visitedAt: movie.watchedOn ?? movie.createdTime,
       visitedAtSource: "manual-entry",
     }).onConflictDoNothing().run();
   }
