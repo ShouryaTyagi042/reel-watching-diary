@@ -2,8 +2,9 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { GameCover } from "@/components/GameCover";
+import { GenreLinks } from "@/components/GenreLinks";
 import { Stars } from "@/components/Stars";
-import { getGameBySlug, type CompanyRef } from "@/lib/queries";
+import { genreRefs, getGameBySlug, type CompanyRef } from "@/lib/queries";
 import { formatDate, ratingText } from "@/lib/format";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
@@ -54,6 +55,9 @@ export default async function GamePage({ params }: { params: Promise<{ slug: str
             <Field label="Hours played">
               {game.hours !== null ? `${game.hours} h` : <Missing />}
             </Field>
+            {game.genres && (
+              <Field label="Genre"><GenreLinks base="/games" genres={genreRefs(game.genres)} /></Field>
+            )}
             {game.series && <Field label="Series">{game.series}</Field>}
             {game.finishedOn && <Field label="Finished">{formatDate(game.finishedOn)}</Field>}
             <Field label="Logged" hint="When this entry was added to the diary">

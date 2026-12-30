@@ -5,8 +5,8 @@
  *
  * Additive, like the film import: a game already in the database is left as it
  * is. The only thing filled in on an existing row is a missing cover, when one
- * has since appeared in `../src/Game Covers/` (named by the title's slug), and
- * developers or publishers for a game that has none linked in that role yet.
+ * has since appeared in `../src/Game Covers/` (named by the title's slug),
+ * genres where none are recorded, and developers or publishers for a game that has none linked in that role yet.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -27,6 +27,7 @@ interface SeedGame {
   series: string | null; rating: string | null; hours: number | null;
   finishedOn: string | null; summary?: string | null; createdTime: string | null;
   notionUrl?: string | null;
+  genres?: string[];
   developers?: string[];
   publishers?: string[];
 }
@@ -72,6 +73,7 @@ db.transaction((tx) => {
         year: g.year,
         status: g.status,
         series: g.series,
+        genres: g.genres?.join(", ") || null,
         ratingRaw: g.rating,
         ratingValue: parseRating(g.rating),
         hours: g.hours,
@@ -87,6 +89,9 @@ db.transaction((tx) => {
     } else if (!existing.coverPath && cover) {
       tx.update(s.games).set(cover).where(eq(s.games.id, g.id)).run();
       covered++;
+    }
+    if (existing && !existing.genres && g.genres?.length) {
+      tx.update(s.games).set({ genres: g.genres.join(", ") }).where(eq(s.games.id, g.id)).run();
     }
     if (!cover && !existing?.coverPath) noCover.push(g.title);
 

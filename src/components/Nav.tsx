@@ -5,11 +5,13 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
+  BookOpen,
   BookmarkSimple,
   DotsThree,
   FilmSlate,
   GameController,
   MapPin,
+  Newspaper,
   Plus,
   Quotes,
   SignIn,
@@ -30,6 +32,8 @@ const LINKS = [
   { href: "/people", label: "People" },
   { href: "/quotes", label: "Lines" },
   { href: "/games", label: "Games" },
+  { href: "/books", label: "Books" },
+  { href: "/articles", label: "Articles" },
 ];
 
 /*
@@ -54,6 +58,8 @@ const SHEET_LINKS = [
   { href: "/watchlist", label: "Watchlist", icon: BookmarkSimple },
   { href: "/cinemas", label: "Cinemas", icon: MapPin },
   { href: "/games", label: "Games", icon: GameController },
+  { href: "/books", label: "Books", icon: BookOpen },
+  { href: "/articles", label: "Articles", icon: Newspaper },
 ];
 
 export function Nav({ admin }: { admin: boolean }) {
@@ -112,7 +118,7 @@ export function Nav({ admin }: { admin: boolean }) {
                   key={l.href}
                   href={l.href}
                   aria-current={active ? "page" : undefined}
- className={`relative px-3.5 py-2 text-[13.5px] transition-colors ${
+ className={`relative px-2 py-2 text-[13.5px] xl:px-3.5 transition-colors ${
                     active ? "text-text" : "text-faint hover:text-text"
                   }`}
                 >
@@ -121,7 +127,7 @@ export function Nav({ admin }: { admin: boolean }) {
                     <motion.span
                       layoutId="nav-active"
                       transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }}
- className="absolute inset-x-2.5 -bottom-px h-px bg-accent"
+ className="absolute inset-x-2 -bottom-px xl:inset-x-2.5 h-px bg-accent"
                     />
                   )}
                 </Link>

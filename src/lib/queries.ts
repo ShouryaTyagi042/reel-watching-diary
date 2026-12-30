@@ -7,6 +7,7 @@ import { and, asc, desc, eq, isNotNull, like, or, sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { db } from "@/db/client";
 import * as s from "@/db/schema";
+import { slugify } from "./import-format";
 
 /* --------------------------------------------------------------- row types */
 export interface MovieCard {
@@ -21,6 +22,7 @@ export interface MovieCard {
   posterPath: string | null;
   posterUrl: string | null;
   createdTime: string | null;
+  updatedAt: string | null;
   watchedInTheatre: boolean;
   seriesName: string | null;
   genres: string;      // comma-joined, built in SQL
@@ -29,6 +31,9 @@ export interface MovieCard {
 
 /** Watchlist entries are planned, not logged: the diary and library leave them out. */
 const notOnWatchlist = sql`coalesce(${s.movies.status}, '') <> 'To Watch'`;
+
+/** An entry last edited counts from that edit; one never edited, from when it was logged. */
+const lastTouched = sql<string | null>`coalesce(${s.movies.updatedAt}, ${s.movies.createdTime})`;
 
 const cardColumns = {
   id: s.movies.id,
@@ -42,6 +47,7 @@ const cardColumns = {
   posterPath: s.movies.posterPath,
   posterUrl: s.movies.posterUrl,
   createdTime: s.movies.createdTime,
+  updatedAt: s.movies.updatedAt,
   watchedInTheatre: s.movies.watchedInTheatre,
   seriesName: s.movies.seriesName,
   genres: sql<string>`(
@@ -168,10 +174,11 @@ export function getDashboardStats(): DashboardStats {
   };
 }
 
+/** Last updated first, then last created: a film moved off the watchlist leads. */
 export function getRecentlyLogged(limit = 12): MovieCard[] {
   return cardQuery()
-    .where(and(notOnWatchlist, isNotNull(s.movies.createdTime)))
-    .orderBy(desc(s.movies.createdTime))
+    .where(and(notOnWatchlist, isNotNull(lastTouched)))
+    .orderBy(desc(lastTouched), desc(s.movies.createdTime))
     .limit(limit)
     .all() as MovieCard[];
 }
@@ -382,7 +389,7 @@ export function getLibrary(f: LibraryFilters): {
       .get()?.n ?? 0;
 
   const order = {
-    recent: [sql`${s.movies.createdTime} IS NULL`, desc(s.movies.createdTime)],
+    recent: [sql`${lastTouched} IS NULL`, desc(lastTouched), desc(s.movies.createdTime)],
     oldest: [sql`${s.movies.createdTime} IS NULL`, asc(s.movies.createdTime)],
     rating_desc: [sql`${s.movies.ratingValue} IS NULL`, desc(s.movies.ratingValue), desc(s.movies.createdTime)],
     rating_asc: [sql`${s.movies.ratingValue} IS NULL`, asc(s.movies.ratingValue), desc(s.movies.createdTime)],
@@ -895,6 +902,36 @@ export function isEmpty(): boolean {
   }
 }
 
+/* -------------------------------------------- genres of games and books */
+export interface GenreRef { name: string; slug: string }
+
+/** The genres in a comma-joined column, each with the slug of its page. */
+export function genreRefs(genres: string | null): GenreRef[] {
+  return (genres ?? "").split(",").map((g) => g.trim()).filter(Boolean)
+    .map((name) => ({ name, slug: slugify(name) }));
+}
+
+/** Every genre used across some games or books, with how many carry it, most first. */
+export function countGenres(items: { genres: string | null }[]): (GenreRef & { count: number })[] {
+  const bySlug = new Map<string, GenreRef & { count: number }>();
+  for (const g of items.flatMap((i) => genreRefs(i.genres))) {
+    const seen = bySlug.get(g.slug);
+    if (seen) seen.count++;
+    else bySlug.set(g.slug, { ...g, count: 1 });
+  }
+  return [...bySlug.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/** The items in one genre, or null when nothing carries it. */
+function inGenre<T extends { genres: string | null }>(items: T[], slug: string) {
+  const genre = countGenres(items).find((g) => g.slug === slug);
+  if (!genre) return null;
+  return { genre, items: items.filter((i) => genreRefs(i.genres).some((g) => g.slug === slug)) };
+}
+
+export const getGamesInGenre = (slug: string) => inGenre(getGames(), slug);
+export const getBooksInGenre = (slug: string) => inGenre(getBooks(), slug);
+
 /* ------------------------------------------------------------------- games */
 export type Game = typeof s.games.$inferSelect;
 
@@ -977,5 +1014,93 @@ export function getGameBySlug(
     series,
     developers: companiesOfGame(game.id, "developer"),
     publishers: companiesOfGame(game.id, "publisher"),
+  };
+}
+
+/* ------------------------------------------------------------------- books */
+export interface AuthorRef { name: string; slug: string }
+export type Book = typeof s.books.$inferSelect & { authors: AuthorRef[] };
+
+function withAuthors(rows: (typeof s.books.$inferSelect)[]): Book[] {
+  const links = db
+    .select({ bookId: s.bookAuthors.bookId, name: s.authors.name, slug: s.authors.slug })
+    .from(s.bookAuthors)
+    .innerJoin(s.authors, eq(s.authors.id, s.bookAuthors.authorId))
+    .orderBy(asc(s.bookAuthors.position))
+    .all();
+  return rows.map((b) => ({
+    ...b,
+    authors: links.filter((l) => l.bookId === b.id).map(({ name, slug }) => ({ name, slug })),
+  }));
+}
+
+/** Every book, most recently logged first. */
+export function getBooks(): Book[] {
+  return withAuthors(
+    db.select().from(s.books).orderBy(desc(s.books.createdTime), asc(s.books.title)).all(),
+  );
+}
+
+/** Authors with how many of their books are in the diary, most first. */
+export function getAuthors(): (AuthorRef & { books: number })[] {
+  return db
+    .select({ name: s.authors.name, slug: s.authors.slug, books: sql<number>`count(*)` })
+    .from(s.authors)
+    .innerJoin(s.bookAuthors, eq(s.bookAuthors.authorId, s.authors.id))
+    .groupBy(s.authors.id)
+    .orderBy(sql`count(*) DESC`, asc(s.authors.name))
+    .all();
+}
+
+/** An author and their books in the diary, newest first. */
+export function getAuthorBySlug(slug: string): { author: AuthorRef; books: Book[] } | null {
+  const author = db.select().from(s.authors).where(eq(s.authors.slug, slug)).get();
+  if (!author) return null;
+  const rows = db
+    .select({ book: s.books })
+    .from(s.bookAuthors)
+    .innerJoin(s.books, eq(s.books.id, s.bookAuthors.bookId))
+    .where(eq(s.bookAuthors.authorId, author.id))
+    .orderBy(sql`coalesce(${s.books.year}, 0) DESC`, asc(s.books.title))
+    .all()
+    .map((r) => r.book);
+  return { author: { name: author.name, slug: author.slug }, books: withAuthors(rows) };
+}
+
+/** One book, with the other books in the diary by the same authors. */
+export function getBookBySlug(slug: string): { book: Book; more: Book[] } | null {
+  const all = getBooks();
+  const book = all.find((b) => b.slug === slug);
+  if (!book) return null;
+  const by = new Set(book.authors.map((a) => a.slug));
+  return { book, more: all.filter((b) => b.id !== book.id && b.authors.some((a) => by.has(a.slug))) };
+}
+
+/* ---------------------------------------------------------------- articles */
+export type Article = typeof s.articles.$inferSelect;
+
+/** Every article, most recently logged first. */
+export function getArticles(): Article[] {
+  return db.select().from(s.articles).orderBy(desc(s.articles.createdTime), asc(s.articles.title)).all();
+}
+
+export const getArticlesInGenre = (slug: string) => inGenre(getArticles(), slug);
+
+/** An author's articles. Authors are a comma-joined column, so they read like genres. */
+export function getArticlesByAuthor(slug: string): { author: GenreRef; articles: Article[] } | null {
+  const articles = getArticles().filter((a) => genreRefs(a.authors).some((r) => r.slug === slug));
+  const author = articles.length ? genreRefs(articles[0].authors).find((r) => r.slug === slug) : null;
+  return author ? { author, articles } : null;
+}
+
+/** One article, with the others in the diary by the same authors. */
+export function getArticleBySlug(slug: string): { article: Article; more: Article[] } | null {
+  const all = getArticles();
+  const article = all.find((a) => a.slug === slug);
+  if (!article) return null;
+  const by = new Set(genreRefs(article.authors).map((r) => r.slug));
+  return {
+    article,
+    more: all.filter((a) => a.id !== article.id && genreRefs(a.authors).some((r) => by.has(r.slug))),
   };
 }

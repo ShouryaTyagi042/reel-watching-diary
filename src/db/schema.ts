@@ -56,6 +56,8 @@ export const movies = sqliteTable(
 
     /** "Created time" — the diary entry date (ISO 8601). */
     createdTime: text("created_time"),
+    /** When the entry was last edited in the app (ISO 8601), NULL if never. */
+    updatedAt: text("updated_at"),
 
     /** "Cover" cell verbatim (either a relative export path or an https URL). */
     coverRaw: text("cover_raw"),
@@ -355,6 +357,8 @@ export const games = sqliteTable(
     status: text("status"),
     /** Franchise, e.g. "God of War". */
     series: text("series"),
+    /** Comma-joined, e.g. "Action-Adventure, Hack and Slash". */
+    genres: text("genres"),
     /** Rating as written, e.g. "★★★★✰". */
     ratingRaw: text("rating_raw"),
     /** Score out of 10 (stars doubled), NULL when unrated. */
@@ -405,4 +409,109 @@ export const gameCompanies = sqliteTable(
     primaryKey({ columns: [t.gameId, t.companyId, t.role] }),
     index("game_companies_company_idx").on(t.companyId),
   ],
+);
+
+/* ------------------------------------------------------------------- books */
+/**
+ * Books read. Seeded from the Books Diary in Notion (snapshot at
+ * `../d/Books/books.json`); the database is the source of truth once a row exists.
+ */
+export const books = sqliteTable(
+  "books",
+  {
+    /** Source page id. */
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    slug: text("slug").notNull(),
+    /** Year first published. */
+    year: integer("year"),
+    /** "To Read" | "Reading" | "Finished", or NULL when not recorded. */
+    status: text("status"),
+    /** Comma-joined, e.g. "Fiction, Thriller". */
+    genres: text("genres"),
+    /** Rating as written, e.g. "★★★★✰". */
+    ratingRaw: text("rating_raw"),
+    /** Score out of 10 (stars doubled), NULL when unrated. */
+    ratingValue: real("rating_value"),
+    /** Date finished (YYYY-MM-DD). */
+    finishedOn: text("finished_on"),
+    summary: text("summary"),
+    /** Reading notes, in the small Markdown subset `BookNotes` renders. */
+    notes: text("notes"),
+    /** When the entry was added to the diary. */
+    createdTime: text("created_time"),
+    /** Web path under /public for the cover art. */
+    coverPath: text("cover_path"),
+    /** Original filename of the cover, for traceability. */
+    coverSource: text("cover_source"),
+    /** Where the row was seeded from, if it was. */
+    sourceUrl: text("source_url"),
+  },
+  (t) => [
+    uniqueIndex("books_slug_idx").on(t.slug),
+    index("books_status_idx").on(t.status),
+  ],
+);
+
+export const authors = sqliteTable(
+  "authors",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+  },
+  (t) => [uniqueIndex("authors_slug_idx").on(t.slug)],
+);
+
+export const bookAuthors = sqliteTable(
+  "book_authors",
+  {
+    bookId: text("book_id").notNull().references(() => books.id, { onDelete: "cascade" }),
+    authorId: text("author_id").notNull().references(() => authors.id, { onDelete: "cascade" }),
+    /** Order on the cover. */
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.bookId, t.authorId] }),
+    index("book_authors_author_idx").on(t.authorId),
+  ],
+);
+
+/* ---------------------------------------------------------------- articles */
+/**
+ * Articles read. Seeded from the Books Diary in Notion (snapshot at
+ * `../d/Articles/articles.json`), and organised like the books, but a title
+ * links out to the piece itself and there is no artwork.
+ */
+export const articles = sqliteTable(
+  "articles",
+  {
+    /** Source page id. */
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    slug: text("slug").notNull(),
+    /** Where to read it (http or https), NULL when the link is not known. */
+    url: text("url"),
+    /** Publication, e.g. "velvet noise". */
+    site: text("site"),
+    /** Comma-joined, like the genres. */
+    authors: text("authors"),
+    /** Date published (YYYY-MM-DD). */
+    publishedOn: text("published_on"),
+    /** "To Read" | "Reading" | "Finished", or NULL when not recorded. */
+    status: text("status"),
+    /** Comma-joined, e.g. "Psychology, Relationships". */
+    genres: text("genres"),
+    ratingRaw: text("rating_raw"),
+    /** Score out of 10, NULL when unrated. */
+    ratingValue: real("rating_value"),
+    summary: text("summary"),
+    /** Reading notes, in the small Markdown subset `BookNotes` renders. */
+    notes: text("notes"),
+    /** When the entry was added to the diary. */
+    createdTime: text("created_time"),
+    /** Where the row was seeded from, if it was. */
+    sourceUrl: text("source_url"),
+  },
+  (t) => [uniqueIndex("articles_slug_idx").on(t.slug)],
 );

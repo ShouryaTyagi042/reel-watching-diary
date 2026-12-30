@@ -39,7 +39,7 @@ export default async function DiaryPage() {
         <section className="grid items-end gap-10 pt-12 sm:pt-16 lg:grid-cols-[1fr_minmax(0,320px)] lg:gap-16 lg:pt-24">
           <div className="order-2 lg:order-1">
             {/* The hero carries the page's one uppercase label. */}
-            <div className="label">Last entry, {formatDate(latest.createdTime) ?? "undated"}</div>
+            <div className="label">Last entry, {formatDate(latest.updatedAt ?? latest.createdTime) ?? "undated"}</div>
             <h1 className="display mt-4 text-[clamp(2.75rem,8vw,5.5rem)]">
               <Link href={`/movies/${latest.slug}`} className="transition-colors hover:text-accent">
                 {latest.title}

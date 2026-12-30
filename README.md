@@ -60,6 +60,30 @@ a page at `/games/companies/<slug>` listing their games. For new games:
 npm run companies:games && npm run import
 ```
 
+Games and books both carry `genres` in their seed file. Each genre has a page at
+`/games/genres/<slug>` or `/books/genres/<slug>`.
+
+## Books
+
+A third shelf at `/books` for books read: status, rating, author, summary and
+reading notes, with a page per author at `/books/authors/<slug>`. It is seeded
+from `../d/Books/books.json`, a snapshot of the books in the Notion Books Diary,
+by `npm run import` (additive, like films).
+
+Covers live in `../src/Book Covers/<slug>.<ext>`. Drop your own there, or fetch
+them. Each comes from the book's `coverUrl` in the seed if it has one, otherwise
+from its `wikipediaPage`:
+
+```bash
+npm run covers:books && npm run import
+```
+
+## Articles
+
+Articles read, at `/articles`: organised like the books, with no artwork. Each
+title links to the piece itself, and the entry's own page holds the notes. Seeded
+from `../d/Articles/articles.json` by `npm run import` (additive, like films).
+
 ## Editing
 
 Every field on an entry is editable in place from its page: title, release year,

@@ -16,10 +16,12 @@ public/posters/*
 public/shots/*
 public/people/*
 public/games/*
+public/books/*
 !public/posters/.gitkeep
 !public/shots/.gitkeep
 !public/people/.gitkeep
 !public/games/.gitkeep
+!public/books/.gitkeep
 
 # Source data folders, if anyone ever nests them inside the app
 /d/

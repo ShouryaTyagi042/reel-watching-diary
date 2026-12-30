@@ -453,8 +453,10 @@ export function updateEntry(db: DiaryDb, slug: string, patch: EntryPatch) {
     }
   }
 
-  // Relation-only edits (cast, genres, directors) leave `set` empty.
-  if (Object.keys(set).length) {
+  // Relation-only edits (cast, genres, directors) touch no other column, but they
+  // still count as an update, which is what brings an entry back to the top.
+  if (changed.length) {
+    set.updatedAt = new Date().toISOString();
     db.update(s.movies).set(set).where(eq(s.movies.id, movie.id)).run();
   }
 

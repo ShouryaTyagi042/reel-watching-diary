@@ -40,7 +40,7 @@ if (hasDb) {
   sqlite.close();
 }
 
-for (const dir of ["posters", "people", "games"]) {
+for (const dir of ["posters", "people", "games", "books"]) {
   const full = path.join(ROOT, "public", dir);
   const count = fs.existsSync(full) ? fs.readdirSync(full).filter((f) => !f.startsWith(".")).length : 0;
   check(`public/${dir} has images (${count})`, count > 0,

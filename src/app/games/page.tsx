@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { GameGrid } from "@/components/GameGrid";
-import { getCompanies, getGames, type Game } from "@/lib/queries";
+import { GenreChips } from "@/components/GenreLinks";
+import { countGenres, getCompanies, getGames, type Game } from "@/lib/queries";
 import { pluralize } from "@/lib/format";
 
 export const metadata = { title: "Games" };
@@ -42,6 +43,8 @@ export default function GamesPage() {
             <Stat label="Completed" value={String(completed.length)} />
             <Stat label="Average rating" value={avg === null ? "—" : `${avg.toFixed(1)}/10`} />
           </dl>
+
+          <GenreChips base="/games" genres={countGenres(games)} />
 
           <Shelf title="Playing now" games={playing} />
           <Shelf title="Completed" games={completed} />
